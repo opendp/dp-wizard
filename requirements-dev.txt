@@ -333,7 +333,9 @@ pytest==8.3.5
     #   pytest-playwright
     #   pytest-xdist
 pytest-base-url==2.1.0
-    # via pytest-playwright
+    # via
+    #   -r requirements-dev.in
+    #   pytest-playwright
 pytest-cov==6.1.1
     # via -r requirements-dev.in
 pytest-playwright==0.7.0

@@ -14,6 +14,9 @@ autoflake8
 # Testing:
 pytest
 pytest-playwright
+# Use the base_url fixture from this package until the fallback fix is released.
+# https://github.com/microsoft/playwright-pytest/pull/345
+pytest-base-url
 pyright
 pytest-cov
 pytest-xdist
