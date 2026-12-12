@@ -38,7 +38,7 @@ def dataset_summary(state: AppState):  # pragma: no cover
     )
 
 
-def analysis_summary(state: AppState):  # pragma: no cover
+def analysis_summary(state: AppState, *, delta: float | None = None):
     columns = (
         ", ".join(
             f"{statistic_name} of {column}"
@@ -47,7 +47,9 @@ def analysis_summary(state: AppState):  # pragma: no cover
         or "None"
     )
     groups = ", ".join(state.group_column_names()) or "None"
-    budget = state.epsilon()
+    budget = f"{state.epsilon()} epsilon"
+    if delta is not None:
+        budget += f", {delta} delta"
 
     return tags.small(
         columns_icon,
@@ -55,6 +57,6 @@ def analysis_summary(state: AppState):  # pragma: no cover
         groups_icon,
         f"Groups: {groups}; ",
         budget_icon,
-        f"Privacy Budget: {budget} epsilon.",
+        f"Privacy Budget: {budget}.",
         style=_css,
     )

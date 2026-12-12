@@ -150,7 +150,9 @@ def results_server(
     def two_previous_summary_ui():
         return [
             dataset_summary(state),
-            analysis_summary(state),
+            analysis_summary(
+                state, delta=analysis_plan().delta if is_analysis_defined() else None
+            ),
         ]
 
     @reactive.calc
