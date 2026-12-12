@@ -1,7 +1,7 @@
 import opendp.prelude as dp
 import polars as pl
 
-from dp_wizard.utils.shared.bins import make_cut_points
+from dp_wizard.utils.shared.bins import make_bin_keys, make_cut_points
 
 dp.enable_features("contrib")
 
@@ -41,19 +41,11 @@ def make_accuracy_histogram(
     ... )
     >>> accuracy
     3.37...
-    >>> histogram.sort("bin")
-    shape: (5, 2)
-    ┌─────────┬─────┐
-    │ bin     ┆ len │
-    │ ---     ┆ --- │
-    │ str     ┆ u32 │
-    ╞═════════╪═════╡
-    │ (0, 2]  ┆ ... │
-    │ (2, 4]  ┆ ... │
-    │ (4, 6]  ┆ ... │
-    │ (6, 8]  ┆ ... │
-    │ (8, 10] ┆ ... │
-    └─────────┴─────┘
+    >>> set(histogram["bin"]) == {
+    ...     "(-inf, 0]", "(0, 2]", "(2, 4]", "(4, 6]", "(6, 8]",
+    ...     "(8, 10]", "(10, inf]", None
+    ... }
+    True
     """
     cut_points = make_cut_points(lower_bound, upper_bound, bin_count)
     stats_context = dp.Context.compositor(
@@ -77,12 +69,15 @@ def make_accuracy_histogram(
             dp.polars.Margin(  # type: ignore
                 by=["bin"],
                 max_length=row_count,
-                # Range bins names are not private information: This is safe.
-                invariant="keys",
             ),
         ],
     )
-    query = stats_context.query().group_by("bin").agg(pl.len().dp.noise())  # type: ignore
+    query = (
+        stats_context.query()
+        .group_by("bin")
+        .agg(pl.len().dp.noise())  # type: ignore
+        .with_keys(make_bin_keys("bin", cut_points))
+    )
 
     accuracy = query.summarize(alpha=1 - confidence)["accuracy"].item()  # type: ignore
     histogram = query.release().collect()

@@ -763,6 +763,17 @@ results:</p>
 ... ) -&gt; list[float]:
 ...     bin_width = (upper_bound - lower_bound) / bin_count
 ...     return sorted({round_2(lower_bound + i * bin_width) for i in range(bin_count + 1)})
+&gt;&gt;&gt;
+&gt;&gt;&gt; def make_bin_keys(column_name: str, cut_points: list[float]):
+...     &quot;&quot;&quot;Build every interval label from the public cut points, including missing values.&quot;&quot;&quot;
+...     import polars as pl
+...
+...     # The upper limit of each right-closed interval is a representative.
+...     # Include the overflow interval and a separate key for missing values.
+...     representatives = pl.Series(
+...         column_name, [*cut_points, float(&quot;inf&quot;), None], dtype=pl.Float64
+...     )
+...     return representatives.cut(cut_points).cast(pl.String).to_frame().lazy()
 </code></pre>
 </div>
 <div id="analysis" class="slide section level2">
@@ -815,17 +826,18 @@ budget, and set the weight for each query under that overall budget.</p>
 ...     split_by_weights=[  # With only one query, the entire budget is allocated to that query:
 ...         1,  # grade
 ...     ],
-...     margins=[
+...     margins=[  # &quot;max_partition_length&quot; should be a loose upper bound,
+...         # for example, the size of the total population being sampled.
+...         # https://docs.opendp.org/en/v0.14.2/api/python/opendp.extras.polars.html#opendp.extras.polars.Margin.max_partition_length
+...         #
+...         # In production, &quot;max_groups&quot; should be set by considering
+...         # the number of possible values for each grouping column,
+...         # and taking their product.
 ...         dp.polars.Margin(
 ...             by=list({}.keys()),
-...             invariant=&quot;keys&quot;,
 ...             max_length=100000,
 ...             max_groups=100,
-...         ),
-...         dp.polars.Margin(
-...             by=([&quot;grade_bin&quot;] + list({}.keys())),
-...             invariant=&quot;keys&quot;,  # Consider the bin values to be public information.
-...         ),
+...         )
 ...     ],
 ... )
 </code></pre>
@@ -835,10 +847,14 @@ budget, and set the weight for each query under that overall budget.</p>
 <p>Finally, we run the queries and plot the results.</p>
 <pre><code>&gt;&gt;&gt; confidence = 0.95  # 95% confidence interval
 </code></pre>
-<p>Query for grade:</p>
+<p>Query for grade. The public cut points define the bins shown in the
+output, including the boundary and missing-value buckets.</p>
 <pre><code>&gt;&gt;&gt; groups = [&quot;grade_bin&quot;] + []
 &gt;&gt;&gt; grade_query = (
-...     stats_context.query().group_by(groups).agg(pl.len().dp.noise().alias(&quot;count&quot;))
+...     stats_context.query()
+...     .group_by(groups)
+...     .agg(pl.len().dp.noise().alias(&quot;count&quot;))
+...     .with_keys(make_bin_keys(&quot;grade_bin&quot;, grade_cut_points))
 ... )
 &gt;&gt;&gt; summary = grade_query.summarize(alpha=1 - confidence)
 &gt;&gt;&gt; grade_accuracy = summary[&quot;accuracy&quot;].item()

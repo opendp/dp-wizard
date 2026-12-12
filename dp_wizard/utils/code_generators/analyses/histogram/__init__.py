@@ -52,21 +52,28 @@ def make_query(code_gen, identifier, accuracy_name, stats_name):
         STATS_NAME = QUERY_NAME.release().collect()
         STATS_NAME  # type: ignore
 
+    bin_name = f"{identifier}_bin"
+    groups = code_gen.analysis_plan.groups
+    if not groups:
+        with_keys = (
+            DefaultsTemplate("with_keys(make_bin_keys(BIN_NAME, CUT_POINTS))")
+            .fill_values(BIN_NAME=bin_name)
+            .fill_expressions(CUT_POINTS=f"{identifier}_cut_points")
+            .finish()
+        )
+    elif group_keys := code_gen.analysis_plan.get_groups_with_keys():
+        with_keys = (
+            DefaultsTemplate("with_keys(pl.LazyFrame(GROUPING_KEYS))")
+            .fill_values(GROUPING_KEYS=group_keys)
+            .finish()
+        )
+    else:
+        with_keys = None
+
     return (
         DefaultsTemplate(template)
-        .fill_values(
-            BIN_NAME=f"{identifier}_bin",
-            GROUP_NAMES=list(code_gen.analysis_plan.groups.keys()),
-        )
-        .fill_attributes(
-            WITH_KEYS=(
-                DefaultsTemplate("with_keys(pl.LazyFrame(GROUPING_KEYS))")
-                .fill_values(GROUPING_KEYS=g)
-                .finish()
-                if (g := code_gen.analysis_plan.get_groups_with_keys())
-                else None
-            )
-        )
+        .fill_values(BIN_NAME=bin_name, GROUP_NAMES=list(groups))
+        .fill_attributes(WITH_KEYS=with_keys)
         .fill_expressions(
             QUERY_NAME=f"{identifier}_query",
             ACCURACY_NAME=accuracy_name,

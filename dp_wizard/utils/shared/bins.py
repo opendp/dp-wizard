@@ -8,6 +8,18 @@ def round_2(number) -> float:
     return float(f"{number:.2g}")
 
 
+def make_bin_keys(column_name: str, cut_points: list[float]):
+    """Build every interval label from the public cut points, including missing values."""
+    import polars as pl
+
+    # The upper limit of each right-closed interval is a representative.
+    # Include the overflow interval and a separate key for missing values.
+    representatives = pl.Series(
+        column_name, [*cut_points, float("inf"), None], dtype=pl.Float64
+    )
+    return representatives.cut(cut_points).cast(pl.String).to_frame().lazy()
+
+
 def make_cut_points(
     lower_bound: float, upper_bound: float, bin_count: int
 ) -> list[float]:
