@@ -150,7 +150,8 @@ are ignored because of errors, it will bias results.
             .fill_values(GROUPS=groups, MAX_ROWS=max_rows)
             .finish()
         ]
-        for bin_name in bin_names:
+        # Ungrouped histograms declare their complete bin keys in the query.
+        for bin_name in bin_names if groups else ():
             margins.append(
                 DefaultsTemplate(bin_template)
                 .fill_values(GROUPS=groups, BIN_NAME=bin_name)

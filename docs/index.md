@@ -505,6 +505,17 @@ Then define some utility functions to handle dataframes and plot results:
 ... ) -> list[float]:
 ...     bin_width = (upper_bound - lower_bound) / bin_count
 ...     return sorted({round_2(lower_bound + i * bin_width) for i in range(bin_count + 1)})
+>>>
+>>> def make_bin_keys(column_name: str, cut_points: list[float]):
+...     """Build public interval labels, including the missing-value bucket."""
+...     import polars as pl
+...
+...     # The upper limit of each right-closed interval is a representative.
+...     # Include the overflow interval and a separate key for missing values.
+...     representatives = pl.Series(
+...         column_name, [*cut_points, float("inf"), None], dtype=pl.Float64
+...     )
+...     return representatives.cut(cut_points).cast(pl.String).to_frame().lazy()
 
 ```
 
@@ -561,17 +572,18 @@ Next, we'll define our Context. This is where we set the privacy budget, and set
 ...     split_by_weights=[  # With only one query, the entire budget is allocated to that query:
 ...         1,  # grade
 ...     ],
-...     margins=[
+...     margins=[  # "max_partition_length" should be a loose upper bound,
+...         # for example, the size of the total population being sampled.
+...         # https://docs.opendp.org/en/v0.14.2/api/python/opendp.extras.polars.html#opendp.extras.polars.Margin.max_partition_length
+...         #
+...         # In production, "max_groups" should be set by considering
+...         # the number of possible values for each grouping column,
+...         # and taking their product.
 ...         dp.polars.Margin(
 ...             by=list({}.keys()),
-...             invariant="keys",
 ...             max_length=100000,
 ...             max_groups=100,
-...         ),
-...         dp.polars.Margin(
-...             by=(["grade_bin"] + list({}.keys())),
-...             invariant="keys",  # Consider the bin values to be public information.
-...         ),
+...         )
 ...     ],
 ... )
 
@@ -586,12 +598,15 @@ Finally, we run the queries and plot the results.
 
 ```
 
-Query for grade:
+Query for grade. The public cut points define the bins shown in the output, including the boundary and missing-value buckets.
 
 ```
 >>> groups = ["grade_bin"] + []
 >>> grade_query = (
-...     stats_context.query().group_by(groups).agg(pl.len().dp.noise().alias("count"))
+...     stats_context.query()
+...     .group_by(groups)
+...     .agg(pl.len().dp.noise().alias("count"))
+...     .with_keys(make_bin_keys("grade_bin", grade_cut_points))
 ... )
 >>> summary = grade_query.summarize(alpha=1 - confidence)
 >>> grade_accuracy = summary["accuracy"].item()
