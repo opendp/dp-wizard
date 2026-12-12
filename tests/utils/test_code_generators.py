@@ -293,6 +293,42 @@ def test_tsv():
     exec(notebook_py, globals)
 
 
+@pytest.mark.xfail(
+    strict=True,
+    raises=pl.exceptions.ShapeError,
+    reason="https://github.com/opendp/dp-wizard/issues/949",
+)
+def test_make_notebook_with_unequal_public_groups(tmp_path):
+    data = pl.DataFrame(
+        {
+            "A": ["a", "a", "a", "b", "b", "b"],
+            "B": ["x", "y", "z", "x", "y", "z"],
+            "value": [5.0] * 6,
+        }
+    )
+    path = tmp_path / "grouped.csv"
+    data.write_csv(path)
+    plan = AnalysisPlan(
+        product=Product.STATISTICS,
+        groups={ColumnName("A"): ["a", "b"], ColumnName("B"): ["x", "y", "z"]},
+        analysis_columns={ColumnName("value"): [mean_plan_column]},
+        schema_columns=data.schema,
+        contributions=1,
+        contributions_entity="Person",
+        path=str(path),
+        epsilon=1,
+        max_rows=1000,
+    )
+    notebook_py = NotebookGenerator(plan, "").make_py(reformat=True)
+    globals = {}
+    exec(notebook_py, globals)
+
+    # The known values are independent domains, not rows paired by position.
+    assert sorted(globals["value_stats"].select("A", "B").rows()) == sorted(
+        data.select("A", "B").rows()
+    )
+
+
 def test_pums():
     path = Path(__file__).parent.parent / "fixtures/pums_1000.csv"
 
