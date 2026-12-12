@@ -251,16 +251,12 @@ are ignored because of errors, it will bias results.
             for name, plan in self.analysis_plan.analysis_columns.items()
             if has_bins(get_statistic_by_name(plan[0].statistic_name))
         ]
-        all_groups_have_keys = all(
-            len(group_keys) > 0 for group_keys in self.analysis_plan.groups.values()
-        )
-
         privacy_unit_block = make_privacy_unit_block(
             contributions=self.analysis_plan.contributions,
             contributions_entity=self.analysis_plan.contributions_entity,
         )
         privacy_loss_block = make_privacy_loss_block(
-            pure=all_groups_have_keys,
+            pure=self.analysis_plan.uses_pure_dp,
             epsilon=self.analysis_plan.epsilon,
             max_rows=self.analysis_plan.max_rows,
         )
