@@ -177,6 +177,52 @@ plans_all_combos = [
 ]
 
 
+@pytest.mark.parametrize("statistic", [mean, median], ids=["mean", "median"])
+@pytest.mark.parametrize(
+    ("groups", "expected_methods"),
+    [
+        ({}, ["select", "query"]),
+        ({"1A": []}, ["agg", "group_by", "query"]),
+        ({"1A": ["expected", "values"]}, ["with_keys", "agg", "group_by", "query"]),
+    ],
+    ids=["ungrouped", "inferred-groups", "public-keys"],
+)
+def test_mean_and_median_queries_use_only_the_requested_grouping(
+    statistic, groups, expected_methods
+):
+    import ast
+
+    statistic_column = mean_plan_column if statistic is mean else median_plan_column
+    plan = AnalysisPlan(
+        product=Product.STATISTICS,
+        groups=groups,
+        analysis_columns={ColumnName("2B"): [statistic_column]},
+        schema_columns={ColumnName("2B"): pl.Float32()},
+        contributions=1,
+        contributions_entity="Family",
+        path=abc_path,
+        epsilon=1,
+        max_rows=100_000,
+    )
+    block = statistic.make_query(
+        NotebookGenerator(plan, "Note goes here!"), "values", "accuracy", "stats"
+    )
+    assignments = {
+        target.id: node.value
+        for node in ast.parse(block).body
+        if isinstance(node, ast.Assign)
+        for target in node.targets
+        if isinstance(target, ast.Name)
+    }
+    assert ast.literal_eval(assignments["groups"]) == list(groups)
+    query = assignments["values_query"]
+    methods = []
+    while isinstance(query, ast.Call) and isinstance(query.func, ast.Attribute):
+        methods.append(query.func.attr)
+        query = query.func.value
+    assert methods == expected_methods
+
+
 # The matrix is very redundant! A subsample is sufficient,
 # but make sure it's relatively prime so we have coverage.
 mod = 7

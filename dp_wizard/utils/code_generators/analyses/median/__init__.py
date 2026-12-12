@@ -1,6 +1,6 @@
 from dp_wizard import get_template_root
 from dp_wizard.types import ColumnIdentifier, StatisticName
-from dp_wizard.utils.code_generators import DefaultsTemplate
+from dp_wizard.utils.code_generators import DefaultsTemplate, make_mean_or_median_query
 
 name = StatisticName("Median")
 blurb_md = """
@@ -21,13 +21,9 @@ root = get_template_root(__file__)
 
 
 def make_query(code_gen, identifier, accuracy_name, stats_name):
-    def template(dp, GROUP_NAMES, stats_context, EXPR_NAME, confidence):
-        groups = GROUP_NAMES
-        QUERY_NAME = (
-            stats_context.query().group_by(groups).agg(dp.len(), EXPR_NAME).WITH_KEYS
-            if groups
-            else stats_context.query().select(EXPR_NAME)
-        )
+    def template(GROUP_NAMES, QUERY_EXPRESSION, confidence):
+        groups = GROUP_NAMES  # noqa: F841 (used by the output templates)
+        QUERY_NAME = QUERY_EXPRESSION
 
         # + tags=["tutorial"]
         # Because the median is based on selection from candidate values,
@@ -49,22 +45,13 @@ def make_query(code_gen, identifier, accuracy_name, stats_name):
 
     return (  # pragma: no cover
         DefaultsTemplate(template)
-        .fill_values(
-            GROUP_NAMES=list(code_gen.analysis_plan.groups.keys()),
-        )
-        .fill_attributes(
-            WITH_KEYS=(
-                DefaultsTemplate("with_keys(pl.LazyFrame(GROUPING_KEYS))")
-                .fill_values(GROUPING_KEYS=g)
-                .finish()
-                if (g := code_gen.analysis_plan.get_groups_with_keys())
-                else None
-            )
-        )
+        .fill_values(GROUP_NAMES=list(code_gen.analysis_plan.groups))
         .fill_expressions(
             QUERY_NAME=f"{identifier}_query",
             STATS_NAME=stats_name,
-            EXPR_NAME=f"{identifier}_expr",
+            QUERY_EXPRESSION=make_mean_or_median_query(
+                code_gen.analysis_plan, f"{identifier}_expr"
+            ),
         )
         .finish()
     )
