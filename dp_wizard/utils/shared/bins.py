@@ -9,7 +9,7 @@ def round_2(number) -> float:
 
 
 def make_bin_keys(column_name: str, cut_points: list[float]):
-    """Build every interval label from the public cut points, including missing values."""
+    """Build public interval labels, including the missing-value bucket."""
     import polars as pl
 
     # The upper limit of each right-closed interval is a representative.

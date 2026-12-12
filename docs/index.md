@@ -507,7 +507,7 @@ Then define some utility functions to handle dataframes and plot results:
 ...     return sorted({round_2(lower_bound + i * bin_width) for i in range(bin_count + 1)})
 >>>
 >>> def make_bin_keys(column_name: str, cut_points: list[float]):
-...     """Build every interval label from the public cut points, including missing values."""
+...     """Build public interval labels, including the missing-value bucket."""
 ...     import polars as pl
 ...
 ...     # The upper limit of each right-closed interval is a representative.
