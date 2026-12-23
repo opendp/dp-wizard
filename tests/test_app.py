@@ -43,6 +43,42 @@ def test_qa_app(page: Page, qa_app: ShinyAppProc):  # pragma: no cover
     expect(page.get_by_text('raise Exception("qa_mode!")')).to_be_visible()
 
 
+def test_column_weights(page: Page, local_app: ShinyAppProc):  # pragma: no cover
+    page.goto(local_app.url)
+    page.locator("#max_rows").fill("10000")
+    page.locator("#contributions").fill("1")
+    path = package_root.parent / "tests/fixtures/fake.tsv"
+    page.get_by_label("Choose Public Data").set_input_files(path.resolve())
+    page.get_by_role("button", name="Define Analysis").click()
+
+    columns = page.locator(".selectize-input").first
+    weights = page.get_by_label("Weight", exact=True)
+
+    def add_column(name: str):
+        columns.click()
+        page.get_by_text(f": {name}").first.click()
+
+    add_column("grade")
+    add_column("hw-number")
+    weights.first.select_option(label="More accurate")
+    add_column("hw number")
+    expect(weights).to_have_count(3)
+    expect(weights.first).to_have_value("4")
+    expect(weights.last).to_have_value("2")
+
+    # Keep the weight of a column that stays selected.
+    columns.locator(".remove").nth(1).click()
+    expect(weights).to_have_count(2)
+    expect(weights.first).to_have_value("4")
+
+    # A removed column starts with the default when selected again.
+    columns.locator(".remove").first.click()
+    expect(weights).to_have_count(1)
+    add_column("grade")
+    expect(weights).to_have_count(2)
+    expect(weights.last).to_have_value("2")
+
+
 def test_local_app_validations(page: Page, local_app: ShinyAppProc):  # pragma: no cover
     pick_dataset_text = "How many rows of your data"
     perform_analysis_text = "Select numeric columns to calculate statistics on"
