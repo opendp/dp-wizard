@@ -8,10 +8,16 @@
   <meta name="generator" content="pandoc" />
   <title>Introduction to differential privacy with OpenDP and DP Wizard</title>
   <style type="text/css">
-    code{white-space: pre-wrap;}
+    /* Default styles provided by pandoc.
+    ** See https://pandoc.org/MANUAL.html#variables-for-html for config info.
+    */
     span.smallcaps{font-variant: small-caps;}
-    div.columns{display: flex; gap: min(4vw, 1.5em);}
-    div.column{flex: auto; overflow-x: auto;}
+    div.columns{display: flex; gap: 1.5em;}
+    div.column{flex: auto;}
+    @media screen {
+    div.columns{gap: min(4vw, 1.5em);}
+    div.column{overflow-x: auto;}
+    }
     div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
     /* The extra [class] is a hack that increases specificity enough to
        override a similar rule in reveal.js */
@@ -22,7 +28,6 @@
       margin: 0 0.8em 0.2em -1.6em;
       vertical-align: middle;
     }
-    .display.math{display: block; text-align: center; margin: 0.5rem auto;}
   </style>
   <link rel="stylesheet" type="text/css" media="screen, projection, print"
     href="https://www.w3.org/Talks/Tools/Slidy2/styles/slidy.css" />
@@ -646,7 +651,7 @@ class="slide section level2">
 <td>
 <p><strong><a
 href="https://pypi.org/project/dp_wizard/"><code>pip install 'dp_wizard[pins]'</code></a><code>; dp_wizard --demo</code></strong><br><small>(requires
-Python&gt;=3.10)</small></p>
+Python&gt;=3.11)</small></p>
 </td>
 <td>
 <p><strong><code>docker run -p 8000:8000 mccalluc/dp-wizard</code></strong><br><small>(requires
