@@ -56,7 +56,8 @@ def csv_message_ui(
             )
         if different_types:
             messages.append(
-                "- Columns with different inferred types in the public and private data: "
+                "- Columns with different inferred types "
+                "in the public and private data: "
                 + ", ".join(f"`{name}`" for name in sorted(different_types))
                 + ". Use the same format for these columns in both files."
             )
