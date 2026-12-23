@@ -150,15 +150,6 @@ def column_server(
     is_single_column: bool,
 ):  # pragma: no cover
     @reactive.effect
-    def _set_hidden_inputs():
-        # TODO: Is isolate still needed?
-        with reactive.isolate():  # Without isolate, there is an infinite loop.
-            ui.update_numeric(
-                "weight",
-                value=int(weights().get(name, Weight.DEFAULT).value),
-            )
-
-    @reactive.effect
     @reactive.event(input.statistic_name)
     def _set_statistic_name():
         statistic_names.set({**statistic_names(), name: input.statistic_name()})
@@ -190,10 +181,13 @@ def column_server(
             raise SilentException()
         bin_counts.set({**bin_counts(), name: value})
 
+    # On remount, Shiny can still hold the removed column's last input.
     @reactive.effect
-    @reactive.event(input.weight)
+    @reactive.event(input.weight, ignore_init=True)
     def _set_weight():
-        weights.set({**weights(), name: Weight(input.weight())})
+        current = weights()
+        if name in current:
+            weights.set({**current, name: Weight(input.weight())})
 
     @reactive.calc()
     def accuracy_histogram():
@@ -353,6 +347,9 @@ def column_server(
 
     @render.ui
     def optional_weight_ui():
+        # Restore the selection on rebuild without rebuilding on every weight edit.
+        with reactive.isolate():
+            selected = weights().get(name, Weight.DEFAULT)
         return hide_if(
             is_single_column,
             [
@@ -360,7 +357,7 @@ def column_server(
                     "weight",
                     "Weight",
                     choices={w.value: str(w) for w in Weight},
-                    selected=Weight.DEFAULT.value,
+                    selected=selected.value,
                     width=label_width,
                 ),
                 tutorial_box(

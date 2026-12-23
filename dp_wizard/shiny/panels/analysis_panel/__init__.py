@@ -1,6 +1,5 @@
 from math import pow
 from pathlib import Path
-from typing import Iterable
 
 from shiny import Inputs, Outputs, Session, reactive, render, ui
 
@@ -22,7 +21,7 @@ from dp_wizard.shiny.components.outputs import (
 from dp_wizard.shiny.components.summaries import dataset_summary
 from dp_wizard.shiny.panels.analysis_panel.column_module import column_server, column_ui
 from dp_wizard.shiny.panels.analysis_panel.group_module import group_server, group_ui
-from dp_wizard.types import AppState, ColumnId, Product
+from dp_wizard.types import AppState, ColumnId, Product, Weight
 from dp_wizard.utils.code_generators import make_privacy_loss_block
 from dp_wizard.utils.constraints import MAX_EPSILON, MIN_EPSILON
 from dp_wizard.utils.csv_helper import (
@@ -115,16 +114,6 @@ def _simulation_card_ui():
     )
 
 
-def _cleanup_reactive_dict(
-    reactive_dict: reactive.Value[dict], keys_to_keep: Iterable[str]
-):  # pragma: no cover
-    reactive_dict_copy = {**reactive_dict()}
-    keys_to_del = set(reactive_dict_copy.keys()) - set(keys_to_keep)
-    for key in keys_to_del:
-        del reactive_dict_copy[key]
-    reactive_dict.set(reactive_dict_copy)
-
-
 def _trunc_pow(exponent) -> float:
     """
     The output should be roughly exponential,
@@ -193,13 +182,9 @@ def analysis_server(
     def set_is_analysis_defined():
         active_columns = weights().keys()
         at_least_one_active_column = len(active_columns) > 0
-        # Just like the others, the analysis_errors() dict is not cleared
-        # when a column is removed, so we need to compare against weights.
-        no_errors = not any(
-            is_error
-            for column, is_error in analysis_errors().items()
-            if column in active_columns
-        )
+        # Wait for new columns to be validated, ignoring errors on removed ones.
+        errors = analysis_errors()
+        no_errors = all(errors.get(name) is False for name in active_columns)
         is_analysis_defined.set(
             is_dataset_selected() and at_least_one_active_column and no_errors
         )
@@ -311,11 +296,11 @@ def analysis_server(
     @reactive.effect
     @reactive.event(input.columns_selectize)
     def _on_columns_change():
-        column_ids_selected = input.columns_selectize()
-        # We only clean up the weights, and everything else is left in place,
-        # so if you restore a column, you see the original values.
-        # (Except for weight, which goes back to the default.)
-        _cleanup_reactive_dict(weights, column_ids_selected)
+        column_ids_to_names = csv_ids_names_calc()
+        names = [column_ids_to_names[col_id] for col_id in input.columns_selectize()]
+        previous = weights()
+        # A removed column no longer shares the budget and starts fresh if added back.
+        weights.set({name: previous.get(name, Weight.DEFAULT) for name in names})
 
     @render.ui
     def groups_selectize_tutorial_ui():
