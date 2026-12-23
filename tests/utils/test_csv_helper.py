@@ -9,8 +9,8 @@ import pytest
 from dp_wizard.utils.csv_helper import (
     CsvInfo,
     convert_text,
-    get_csv_names_mismatch,
     get_csv_row_count,
+    get_csv_schema_mismatch,
 )
 
 csv_fixtures = [
@@ -188,9 +188,24 @@ def test_get_csv_names_mismatch():
         a_path.write_text("a,b,c")
         b_path = Path(tmp) / "b.csv"
         b_path.write_text("b,c,d")
-        just_a, just_b = get_csv_names_mismatch(a_path, b_path)
-        assert just_a == {"a"}
-        assert just_b == {"d"}
+        assert get_csv_schema_mismatch(a_path, b_path) == ({"a"}, {"d"}, set())
+
+
+@pytest.mark.parametrize(
+    "public, private, expected",
+    [
+        ("a,b\n1,x", "b,a\ny,2", None),
+        ("a,b\n1,x", "a,b\n1.5,y", (set(), set(), {"a"})),
+        ("a,b\n1.5,x", "a,b\n1,y", (set(), set(), {"a"})),
+        ("a,b,c\n1,2,x", "d,c,b\n1,3,y", ({"a"}, {"d"}, {"b", "c"})),
+    ],
+)
+def test_get_csv_schema_mismatch(tmp_path, public, private, expected):
+    public_path = tmp_path / "public.csv"
+    private_path = tmp_path / "private.csv"
+    public_path.write_text(public)
+    private_path.write_text(private)
+    assert get_csv_schema_mismatch(public_path, private_path) == expected
 
 
 def test_get_csv_row_count():

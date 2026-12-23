@@ -2,6 +2,7 @@ import csv
 import random
 import re
 from pathlib import Path
+from typing import NamedTuple
 
 import polars as pl
 
@@ -49,14 +50,24 @@ def convert_text(text: str, target_type: pl.DataType) -> list[str | float]:
     return converted_lines
 
 
-def get_csv_names_mismatch(
+class CsvSchemaMismatch(NamedTuple):
+    just_public: set[ColumnName]
+    just_private: set[ColumnName]
+    different_types: set[ColumnName]
+
+
+def get_csv_schema_mismatch(
     public_path: Path, private_path: Path
-) -> tuple[set[ColumnName], set[ColumnName]]:
-    public_names = set(CsvInfo(public_path).get_all_column_names())
-    private_names = set(CsvInfo(private_path).get_all_column_names())
-    extra_public = public_names - private_names
-    extra_private = private_names - public_names
-    return (extra_public, extra_private)
+) -> CsvSchemaMismatch | None:
+    public = CsvInfo(public_path).get_schema()
+    private = CsvInfo(private_path).get_schema()
+    shared = public.keys() & private.keys()
+    mismatch = CsvSchemaMismatch(
+        just_public=public.keys() - private.keys(),
+        just_private=private.keys() - public.keys(),
+        different_types={name for name in shared if public[name] != private[name]},
+    )
+    return mismatch if any(mismatch) else None
 
 
 def get_csv_row_count(path: Path) -> int:

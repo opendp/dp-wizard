@@ -19,7 +19,7 @@ from dp_wizard.shiny.components.outputs import (
     warning_md_box,
 )
 from dp_wizard.shiny.panels.dataset_panel import data_source
-from dp_wizard.types import AppState, Product
+from dp_wizard.types import AppState, CsvInfo, Product
 from dp_wizard.utils.argparse_helpers import (
     PRIVATE_TEXT,
     PUBLIC_PRIVATE_TEXT,
@@ -27,7 +27,7 @@ from dp_wizard.utils.argparse_helpers import (
 )
 from dp_wizard.utils.code_generators import make_privacy_unit_block
 from dp_wizard.utils.constraints import MAX_CONTRIBUTIONS, MAX_ROW_COUNT, MIN_ROW_COUNT
-from dp_wizard.utils.csv_helper import CsvInfo, get_csv_names_mismatch
+from dp_wizard.utils.csv_helper import CsvSchemaMismatch, get_csv_schema_mismatch
 from dp_wizard.utils.shared.convert import convert_to_csv
 
 dataset_panel_id = "dataset_panel"
@@ -221,15 +221,11 @@ def dataset_server(
         csv_info.set(CsvInfo(path))
 
     @reactive.calc
-    def csv_column_mismatch_calc() -> Optional[tuple[set, set]]:
+    def csv_column_mismatch_calc() -> Optional[CsvSchemaMismatch]:
         public = public_path()
         private = private_path()
         if public and private:
-            just_public, just_private = get_csv_names_mismatch(
-                Path(public), Path(private)
-            )
-            if just_public or just_private:
-                return just_public, just_private
+            return get_csv_schema_mismatch(Path(public), Path(private))
 
     @render.ui
     def dataset_release_warning_ui():
