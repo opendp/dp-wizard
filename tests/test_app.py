@@ -60,7 +60,12 @@ def test_column_weights(page: Page, local_app: ShinyAppProc):  # pragma: no cove
 
     add_column("grade")
     add_column("hw-number")
+    # Adding the second column replaces the first column's hidden select.
+    expect(weights).to_have_count(2)
+    expect(weights.last).to_be_visible()
     weights.first.select_option(label="More accurate")
+    expect(weights.first).to_have_value("4")
+
     add_column("hw number")
     expect(weights).to_have_count(3)
     expect(weights.first).to_have_value("4")
