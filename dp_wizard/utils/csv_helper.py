@@ -24,7 +24,8 @@ def convert_text(text: str, target_type: pl.DataType) -> list[str | float]:
     elif target_type.is_integer():
         convert = int
     elif target_type == pl.Boolean:
-        convert = bool
+        text = text.lower()
+        convert = {"true": True, "false": False}.get
     elif target_type == pl.String:
         convert = str
     else:
