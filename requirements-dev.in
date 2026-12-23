@@ -12,7 +12,7 @@ black
 autoflake8
 
 # Testing:
-pytest
+pytest<9.2  # Pin to an older version to avoid deprecation, until we have a newer version of pytest and playwright. See https://github.com/microsoft/playwright-pytest/pull/345
 pytest-playwright
 pyright
 pytest-cov

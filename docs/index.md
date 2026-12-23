@@ -388,7 +388,7 @@ Divide into four teams, and on one computer either:
 <tr>
 <td>
 
-**[`pip install 'dp_wizard[pins]'`](https://pypi.org/project/dp_wizard/)`; dp_wizard --demo`**<br><small>(requires Python>=3.10)</small>
+**[`pip install 'dp_wizard[pins]'`](https://pypi.org/project/dp_wizard/)`; dp_wizard --demo`**<br><small>(requires Python>=3.11)</small>
 
 </td>
 <td>
