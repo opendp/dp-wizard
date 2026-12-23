@@ -182,6 +182,22 @@ def test_datatype_inference(value_datatype):  # type: ignore
     assert actual == expected
 
 
+@pytest.mark.parametrize(
+    "text, expected",
+    [
+        ("False", [False]),
+        ("True\nFalse", [True, False]),
+        (" fAlSe, TrUe ", [False, True]),
+        ("invalid,False", [False]),
+        ("", []),
+    ],
+)
+def test_convert_boolean_group_keys(text, expected):
+    actual = convert_text(text, pl.Boolean)
+    assert actual == expected
+    assert all(isinstance(value, bool) for value in actual)
+
+
 def test_get_csv_names_mismatch():
     with TemporaryDirectory() as tmp:
         a_path = Path(tmp) / "a.csv"
