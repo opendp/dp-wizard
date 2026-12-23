@@ -5,6 +5,7 @@ from dp_wizard.shiny.components.outputs import (
     warning_md_box,
 )
 from dp_wizard.utils.code_generators import DefaultsTemplate
+from dp_wizard.utils.csv_helper import CsvSchemaMismatch
 
 
 def context_code_sample():  # pragma: no cover
@@ -37,12 +38,12 @@ def context_code_sample():  # pragma: no cover
 
 
 def csv_message_ui(
-    csv_column_mismatch,
+    csv_column_mismatch: CsvSchemaMismatch | None,
     csv_messages: list[str],
 ):  # pragma: no cover
     messages = [f"- {m}" for m in csv_messages]
     if csv_column_mismatch:
-        just_public, just_private = csv_column_mismatch
+        just_public, just_private, different_types = csv_column_mismatch
         if just_public:
             messages.append(
                 "- Only the public data contains: "
@@ -52,5 +53,12 @@ def csv_message_ui(
             messages.append(
                 "- Only the private data contains: "
                 + ", ".join(f"`{name}`" for name in just_private)
+            )
+        if different_types:
+            messages.append(
+                "- Columns with different inferred types "
+                "in the public and private data: "
+                + ", ".join(f"`{name}`" for name in sorted(different_types))
+                + ". Use the same format for these columns in both files."
             )
     return hide_if(not messages, warning_md_box("\n".join(messages)))
