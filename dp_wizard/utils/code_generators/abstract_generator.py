@@ -1,6 +1,8 @@
 from abc import ABC, abstractmethod
+from functools import cached_property
 from math import gcd
 from typing import Iterable
+from unicodedata import normalize
 
 from dp_wizard import get_template_root, opendp_version, package_root
 from dp_wizard.types import ColumnIdentifier, Product
@@ -163,10 +165,35 @@ are ignored because of errors, it will bias results.
     @abstractmethod
     def _make_columns(self) -> str: ...  # pragma: no cover
 
+    @cached_property
+    def _identifiers(self) -> dict[str, ColumnIdentifier]:
+        # Distinct CSV headers can produce the same Python variable. Allocate
+        # a stem and its bin name together so switching statistics stays safe.
+        plan = self.analysis_plan
+        headers = plan.schema_columns.keys() | plan.groups.keys()
+        # A histogram named "Make" would overwrite the make_cut_points helper.
+        used = {"make"}
+        identifiers = {}
+        for name in plan.analysis_columns:
+            base = ColumnIdentifier(normalize("NFKC", name))
+            candidate = base
+            suffix = 2
+            while (
+                candidate in used
+                or f"{candidate}_bin" in headers
+                or f"{candidate}_bin" in used
+            ):
+                candidate = ColumnIdentifier(f"{base}_{suffix}")
+                suffix += 1
+            identifiers[name] = candidate
+            used.update((candidate, f"{candidate}_bin"))
+        return identifiers
+
     def _make_column_config_dict(self):
         return {
             name: make_column_config_block(
                 name=name,
+                identifier=self._identifiers[name],
                 statistic_name=col[0].statistic_name,
                 lower_bound=col[0].lower_bound,
                 upper_bound=col[0].upper_bound,
@@ -191,7 +218,7 @@ are ignored because of errors, it will bias results.
 
     def _make_query(self, column_name):
         plan = self.analysis_plan.analysis_columns[column_name]
-        identifier = ColumnIdentifier(column_name)
+        identifier = self._identifiers[column_name]
         accuracy_name = f"{identifier}_accuracy"
         stats_name = f"{identifier}_stats"
 
@@ -247,7 +274,7 @@ are ignored because of errors, it will bias results.
         )
 
         bin_column_names = [
-            ColumnIdentifier(name)
+            self._identifiers[name]
             for name, plan in self.analysis_plan.analysis_columns.items()
             if has_bins(get_statistic_by_name(plan[0].statistic_name))
         ]
@@ -269,13 +296,7 @@ are ignored because of errors, it will bias results.
             groups=self.analysis_plan.groups,
             max_rows=self.analysis_plan.max_rows,
         )
-        extra_columns = ", ".join(
-            [
-                f"{ColumnIdentifier(name)}_bin_expr"
-                for name, plan in self.analysis_plan.analysis_columns.items()
-                if has_bins(get_statistic_by_name(plan[0].statistic_name))
-            ]
-        )
+        extra_columns = ", ".join(f"{name}_bin_expr" for name in bin_column_names)
         return (
             DefaultsTemplate("stats_context", template_root)
             .fill_expressions(

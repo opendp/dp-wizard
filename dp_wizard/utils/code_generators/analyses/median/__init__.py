@@ -98,8 +98,11 @@ def make_report_kv(name, confidence, identifier):
     )  # pragma: no cover
 
 
-def make_column_config_block(column_name, lower_bound, upper_bound, bin_count):
-    identifier = ColumnIdentifier(column_name)
+def make_column_config_block(
+    column_name, lower_bound, upper_bound, bin_count, identifier=None
+):
+    if identifier is None:
+        identifier = ColumnIdentifier(column_name)
     return (
         DefaultsTemplate("median_expr", root)
         .fill_expressions(

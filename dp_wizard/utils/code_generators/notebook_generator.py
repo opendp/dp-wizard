@@ -1,7 +1,7 @@
 from pathlib import Path
 
 from dp_wizard import config_root, package_root
-from dp_wizard.types import ColumnIdentifier, Product
+from dp_wizard.types import Product
 from dp_wizard.utils.code_generators.abstract_generator import (
     AbstractGenerator,
     DefaultsTemplate,
@@ -91,7 +91,7 @@ class NotebookGenerator(AbstractGenerator):
 
         statistic = get_statistic_by_name(statistic_name)
         return statistic.make_report_kv(
-            name=name, confidence=confidence, identifier=ColumnIdentifier(name)
+            name=name, confidence=confidence, identifier=self._identifiers[name]
         )
 
     def _make_reports_block(self):

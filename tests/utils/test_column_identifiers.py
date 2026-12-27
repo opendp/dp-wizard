@@ -1,0 +1,71 @@
+import sys
+
+import polars as pl
+import pytest
+
+from dp_wizard.types import Product
+from dp_wizard.utils.code_generators import AnalysisPlan, AnalysisPlanColumn
+from dp_wizard.utils.code_generators.analyses import histogram, mean, median
+from dp_wizard.utils.code_generators.notebook_generator import NotebookGenerator
+from dp_wizard.utils.code_generators.script_generator import ScriptGenerator
+
+
+def make_plan(tmp_path, columns):
+    path = tmp_path / "data.csv"
+    data = pl.DataFrame({name: [float(i)] * 100 for i, name in enumerate(columns)})
+    data.write_csv(path)
+    return AnalysisPlan(
+        product=Product.STATISTICS,
+        path=str(path),
+        contributions=1,
+        contributions_entity="person",
+        epsilon=1.0,
+        max_rows=100,
+        groups={},
+        analysis_columns={
+            name: [AnalysisPlanColumn(stat.name, 0, 10, 5, 1)]
+            for name, stat in columns.items()
+        },
+        schema_columns=data.schema,
+    )
+
+
+@pytest.mark.parametrize("generator", [ScriptGenerator, NotebookGenerator])
+def test_distinct_column_releases(tmp_path, monkeypatch, generator):
+    columns = {"hw number": mean, "hw-number": median, "hw_number_2": mean}
+    plan = make_plan(tmp_path, columns)
+    monkeypatch.setattr(sys, "argv", ["analysis.py", "--csv", plan.path])
+    monkeypatch.setattr(
+        "dp_wizard.utils.code_generators.notebook_generator.config_root", tmp_path
+    )
+    namespace = {"__name__": "__main__"}
+    exec(generator(plan, "").make_py(), namespace)
+    results = [v for k, v in namespace.items() if k.endswith("_stats")]
+    assert [df.columns for df in results] == [[name] for name in columns]
+    if generator is NotebookGenerator:
+        # Compare the report to the same releases, not to expected noisy values.
+        assert namespace["flat_report"] == {
+            f"{name}: {stat.name.lower()}": df.item()
+            for (name, stat), df in zip(columns.items(), results)
+        }
+
+
+def test_distinct_bin_columns(tmp_path, monkeypatch):
+    columns = {
+        "Make": histogram,  # Must not shadow make_cut_points.
+        "Score": histogram,
+        "score": histogram,
+        "score_bin": mean,
+    }
+    plan = make_plan(tmp_path, columns)
+    monkeypatch.setattr(sys, "argv", ["analysis.py", "--csv", plan.path])
+    namespace = {"__name__": "__main__"}
+    exec(ScriptGenerator(plan, "").make_py(), namespace)
+    results = [v for k, v in namespace.items() if k.endswith("_stats")]
+    *histograms, last = results
+    assert last.columns == ["score_bin"]
+    assert len({df.columns[0] for df in histograms}) == 3
+    for result, name in zip(histograms, columns):
+        column = result.columns[0]
+        assert column not in columns
+        assert namespace[f"{column}_expr"].meta.root_names() == [name]

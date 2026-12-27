@@ -46,6 +46,7 @@ class Statistic(Protocol):  # pragma: no cover
         lower_bound: float,
         upper_bound: float,
         bin_count: int,
+        identifier: str | None = None,
     ) -> str: ...
 
 

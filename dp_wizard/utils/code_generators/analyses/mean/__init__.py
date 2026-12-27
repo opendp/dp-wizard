@@ -96,8 +96,11 @@ def make_report_kv(name, confidence, identifier):
     )
 
 
-def make_column_config_block(column_name, lower_bound, upper_bound, bin_count):
-    identifier = ColumnIdentifier(column_name)
+def make_column_config_block(
+    column_name, lower_bound, upper_bound, bin_count, identifier=None
+):
+    if identifier is None:
+        identifier = ColumnIdentifier(column_name)
     return (
         DefaultsTemplate("mean_expr", root)
         .fill_expressions(
