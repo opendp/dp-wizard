@@ -132,12 +132,30 @@ class NotebookGenerator(AbstractGenerator):
             .finish()
         )
 
+    def _make_budget_check(self):
+        def template(CONTEXT):
+            try:
+                CONTEXT.query()
+            except ValueError as error:
+                if str(error) != "Privacy allowance has been exhausted":
+                    raise
+                print(error)
+            else:
+                print("This context still has an unused query.")
+
+        return (
+            DefaultsTemplate(template)
+            .fill_expressions(CONTEXT=f"{self._get_synth_or_stats()}_context")
+            .finish()
+        )
+
     def _make_extra_blocks(self):
         match self.analysis_plan.product:
             case Product.SYNTHETIC_DATA:
                 return {
                     "SYNTH_CONTEXT_BLOCK": self._make_synth_context(),
                     "SYNTH_QUERY_BLOCK": self._make_synth_query(),
+                    "BUDGET_CHECK_BLOCK": self._make_budget_check(),
                     "SYNTH_REPORTS_BLOCK": self._make_reports_block(),
                 }
             case Product.STATISTICS:
@@ -145,6 +163,7 @@ class NotebookGenerator(AbstractGenerator):
                     "COLUMNS_BLOCK": self._make_columns(),
                     "STATS_CONTEXT_BLOCK": self._make_stats_context(),
                     "STATS_QUERIES_BLOCK": self._make_stats_queries(),
+                    "BUDGET_CHECK_BLOCK": self._make_budget_check(),
                     "STATS_REPORTS_BLOCK": self._make_reports_block(),
                 }
             case _:  # pragma: no cover
