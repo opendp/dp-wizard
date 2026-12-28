@@ -223,6 +223,41 @@ def test_mean_and_median_queries_use_only_the_requested_grouping(
     assert methods == expected_methods
 
 
+@pytest.mark.parametrize(
+    ("groups", "value", "statistic"),
+    [
+        ({"len": [], "len_": []}, "score", mean_plan_column),
+        ({"site": ["one"]}, "len", median_plan_column),
+    ],
+)
+def test_grouped_count_preserves_csv_headers(
+    tmp_path, monkeypatch, groups, value, statistic
+):
+    import sys
+
+    data = pl.DataFrame({**{key: ["one"] for key in groups}, value: [10.0]})
+    path = tmp_path / "data.csv"
+    data.write_csv(path)
+    plan = AnalysisPlan(
+        product=Product.STATISTICS,
+        path=str(path),
+        groups=groups,
+        analysis_columns={value: [statistic]},
+        schema_columns=data.schema,
+        contributions=1,
+        contributions_entity="person",
+        epsilon=1,
+        max_rows=100,
+    )
+    monkeypatch.setattr(sys, "argv", ["analysis.py", "--csv", str(path)])
+    namespace = {"__name__": "__main__"}
+    exec(ScriptGenerator(plan, "").make_py(), namespace)
+    columns = namespace[f"{value}_stats"].columns
+    assert columns[:-2] == list(groups)
+    assert columns[-1] == value
+    assert columns[-2] not in [*groups, value]
+
+
 # The matrix is very redundant! A subsample is sufficient,
 # but make sure it's relatively prime so we have coverage.
 mod = 7
