@@ -10,9 +10,11 @@ from dp_wizard.utils.code_generators.notebook_generator import NotebookGenerator
 from dp_wizard.utils.code_generators.script_generator import ScriptGenerator
 
 
-def make_plan(tmp_path, columns):
+def make_plan(tmp_path, columns, groups=()):
     path = tmp_path / "data.csv"
-    data = pl.DataFrame({name: [float(i)] * 100 for i, name in enumerate(columns)})
+    data = pl.DataFrame(
+        {name: [float(i)] * 100 for i, name in enumerate(columns)}
+    ).with_columns(pl.lit("one").alias(name) for name in groups)
     data.write_csv(path)
     return AnalysisPlan(
         product=Product.STATISTICS,
@@ -21,7 +23,7 @@ def make_plan(tmp_path, columns):
         contributions_entity="person",
         epsilon=1.0,
         max_rows=100,
-        groups={},
+        groups={name: [] for name in groups},
         analysis_columns={
             name: [AnalysisPlanColumn(stat.name, 0, 10, 5, 1)]
             for name, stat in columns.items()
@@ -69,3 +71,13 @@ def test_distinct_bin_columns(tmp_path, monkeypatch):
         column = result.columns[0]
         assert column not in columns
         assert namespace[f"{column}_expr"].meta.root_names() == [name]
+
+
+def test_histogram_group_named_count(tmp_path, monkeypatch):
+    plan = make_plan(tmp_path, {"age": histogram}, groups=("count", "count_"))
+    monkeypatch.setattr(sys, "argv", ["analysis.py", "--csv", plan.path])
+    namespace = {"__name__": "__main__"}
+    exec(ScriptGenerator(plan, "").make_py(), namespace)
+    columns = namespace["age_stats"].columns
+    assert columns[:-1] == ["age_bin", "count", "count_"]
+    assert columns[-1] not in plan.groups

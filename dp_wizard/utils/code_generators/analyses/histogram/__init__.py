@@ -24,12 +24,17 @@ root = get_template_root(__file__)
 def make_query(code_gen, identifier, accuracy_name, stats_name):
     import polars as pl
 
-    def template(BIN_NAME, GROUP_NAMES, stats_context, confidence):
+    # A grouping column can itself be named "count".
+    count_name = "count"
+    while count_name in code_gen.analysis_plan.groups:
+        count_name += "_"
+
+    def template(BIN_NAME, GROUP_NAMES, COUNT_NAME, stats_context, confidence):
         groups = [BIN_NAME] + GROUP_NAMES
         QUERY_NAME = (
             stats_context.query()
             .group_by(groups)
-            .agg(pl.len().dp.noise().alias("count"))  # type: ignore
+            .agg(pl.len().dp.noise().alias(COUNT_NAME))  # type: ignore
             .WITH_KEYS
         )
 
@@ -72,6 +77,7 @@ def make_query(code_gen, identifier, accuracy_name, stats_name):
             ACCURACY_NAME=accuracy_name,
             STATS_NAME=stats_name,
         )
+        .fill_values(COUNT_NAME=count_name)
         .finish()
     )
 
