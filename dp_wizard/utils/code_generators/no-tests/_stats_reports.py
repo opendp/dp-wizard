@@ -1,11 +1,12 @@
 import csv
+import re
 from pathlib import Path
 
 from yaml import dump
 
 
 # https://stackoverflow.com/a/6027615/10727889
-def flatten_dict(dictionary, parent_key=""):
+def flatten_dict(dictionary, parent_key=None):
     """
     Walk tree to return flat dictionary.
     >>> from pprint import pp
@@ -27,7 +28,12 @@ def flatten_dict(dictionary, parent_key=""):
     separator = ": "
     items = []
     for key, value in dictionary.items():
-        new_key = parent_key + separator + key if parent_key else key
+        if parent_key is None:
+            # A column name can contain ": mean: " just like a group label.
+            # Escape ": " as ":\ " and ":\ " as ":\\ " to keep them distinct.
+            new_key = re.sub(r":(?=\\* )", r":\\", key)
+        else:
+            new_key = parent_key + separator + key
         if isinstance(value, dict):
             items.extend(flatten_dict(value, new_key).items())
         else:
