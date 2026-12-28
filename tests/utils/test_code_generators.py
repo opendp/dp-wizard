@@ -201,6 +201,40 @@ def test_urls_work(url):
     assert response.status_code == 200
 
 
+@pytest.mark.parametrize(
+    "analysis,values", [(mean, [-4, 6]), (median, [-8, -3]), (histogram, [1, 6])]
+)
+def test_grouped_plot_limits(analysis, values):
+    import matplotlib.pyplot as plt
+
+    from dp_wizard.utils.shared.plots import plot_bars
+
+    plan = next(
+        p for p in plans_all_combos if p.product == Product.STATISTICS and p.groups
+    )
+    generator = NotebookGenerator(plan, "")
+    output = analysis.make_output(generator, "income", "accuracy", "stats")
+    stats = pl.DataFrame({"region": ["A", "B"], "income": values})
+    exec(
+        output,
+        dict(
+            plot_bars=plot_bars,
+            stats=stats,
+            groups=list(plan.groups),
+            contributions=1,
+            accuracy=2,
+        ),
+    )
+    ax = plt.gca()
+    plt.close(ax.figure)
+    assert [bar.get_height() for bar in ax.patches] == values
+    low, high = ax.get_ylim()
+    if analysis == histogram:
+        assert low == 0  # A count's error bar can extend below zero.
+    else:
+        assert low <= min(values) and high >= max(0, max(values))
+
+
 @pytest.mark.parametrize("plan", plans, ids=id_for_plan)
 def test_make_notebook(plan):
     notebook_py = NotebookGenerator(plan, "Note goes here!").make_py(reformat=True)

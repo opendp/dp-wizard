@@ -48,7 +48,9 @@ def df_to_columns(df: DataFrame):
     return transposed if transposed else (tuple(), tuple())
 
 
-def plot_bars(df: DataFrame, title: str, error: float = 0):  # pragma: no cover
+def plot_bars(
+    df: DataFrame, title: str, error: float = 0, *, allow_negative: bool = False
+):  # pragma: no cover
     """
     Given a Dataframe, make a bar plot of the data in the last column,
     with labels from the prior columns.
@@ -64,5 +66,7 @@ def plot_bars(df: DataFrame, title: str, error: float = 0):  # pragma: no cover
     bar_colors = [cmap(top_bins.index(get_group(b)) % cmap.N) for b in bins]
     axes.bar(bins, values, color=bar_colors, yerr=error)
     axes.set_xticks(bins, bins, rotation=45)
-    axes.set_ylim(bottom=0)
+    # Counts start at zero, but grouped means and medians can be negative.
+    if not allow_negative or min(values, default=0) >= 0:
+        axes.set_ylim(bottom=0)
     axes.set_title(title)
