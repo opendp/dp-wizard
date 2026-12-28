@@ -68,8 +68,12 @@ STATS_CONTEXT_BLOCK
 STATS_QUERIES_BLOCK
 
 # + [markdown] tags=["tutorial"]
-# If we try to run more queries at this point, it will error. Once the privacy budget
-# is consumed, the library prevents you from running any more queries.
+# We've used all the queries allocated to this context. Try starting one
+# more. OpenDP checks the budget before we can release another result.
+# -
+
+# + tags=["tutorial"]
+BUDGET_CHECK_BLOCK
 # -
 
 # + [markdown] tags=["postprocessing"]

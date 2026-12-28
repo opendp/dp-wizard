@@ -202,11 +202,13 @@ def test_urls_work(url):
 
 
 @pytest.mark.parametrize("plan", plans, ids=id_for_plan)
-def test_make_notebook(plan):
+def test_make_notebook(plan, capsys):
     notebook_py = NotebookGenerator(plan, "Note goes here!").make_py(reformat=True)
     print(number_lines(notebook_py))
     globals = {}
     exec(notebook_py, globals)
+    output = capsys.readouterr().out.splitlines()
+    assert output.count("Privacy allowance has been exhausted") == 1
 
     # Close plots to avoid this warning:
     # > RuntimeWarning: More than 20 figures have been opened.
