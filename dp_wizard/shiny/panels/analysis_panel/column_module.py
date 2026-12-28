@@ -63,7 +63,9 @@ def get_float_error(number_str) -> str | None:
     return None
 
 
-def get_bound_errors(lower_bound, upper_bound) -> list[str]:
+def get_bound_errors(
+    lower_bound, upper_bound, *, integer_mean_rows: int | None = None
+) -> list[str]:
     """
     >>> get_bound_errors(1, 2)
     []
@@ -73,6 +75,16 @@ def get_bound_errors(lower_bound, upper_bound) -> list[str]:
     ['Upper bound is required.']
     >>> get_bound_errors(1, 0)
     ['Lower bound should be less than upper bound.']
+
+    For an integer mean, the sum must fit even at the maximum row count.
+    >>> get_bound_errors(0, 9_223_372_036, integer_mean_rows=10**9)
+    []
+    >>> get_bound_errors(0, 9_223_372_037, integer_mean_rows=10**9)
+    ['The 64-bit integer sum may overflow. Check the bounds and maximum rows.']
+    >>> get_bound_errors(-9_223_372_037, 0, integer_mean_rows=10**9)
+    ['The 64-bit integer sum may overflow. Check the bounds and maximum rows.']
+    >>> get_bound_errors(0, 9_223_372_037)
+    []
     """
     messages = []
     if error := get_float_error(lower_bound):
@@ -80,8 +92,16 @@ def get_bound_errors(lower_bound, upper_bound) -> list[str]:
     if error := get_float_error(upper_bound):
         messages.append(f"Upper bound {error}.")
     if not messages:
-        if not (float(lower_bound) < float(upper_bound)):
+        lower, upper = float(lower_bound), float(upper_bound)
+        if lower >= upper:
             messages.append("Lower bound should be less than upper bound.")
+        elif integer_mean_rows is not None:
+            # OpenDP checks the largest possible magnitude of the clipped sum.
+            if max(-int(lower), int(upper)) * integer_mean_rows > 2**63 - 1:
+                messages.append(
+                    "The 64-bit integer sum may overflow. "
+                    "Check the bounds and maximum rows."
+                )
     return messages
 
 
@@ -138,6 +158,8 @@ def column_server(
     contributions_entity: reactive.Value[str],
     epsilon: reactive.Value[float],
     row_count: int,
+    max_rows: reactive.Value[int],
+    schema: dict[ColumnName, pl.DataType],
     groups: reactive.Value[list[ColumnName]],
     statistic_names: reactive.Value[dict[ColumnName, StatisticName]],
     analysis_errors: reactive.Value[dict[ColumnName, bool]],
@@ -377,7 +399,16 @@ def column_server(
 
     @reactive.calc
     def error_md_calc():
-        bound_errors = get_bound_errors(input.lower_bound(), input.upper_bound())
+        integer_mean = (
+            product() == Product.STATISTICS
+            and input.statistic_name() == mean.name
+            and schema.get(name) == pl.Int64
+        )
+        bound_errors = get_bound_errors(
+            input.lower_bound(),
+            input.upper_bound(),
+            integer_mean_rows=max_rows() if integer_mean else None,
+        )
 
         return "\n".join(
             f"- {error}" for error in bound_errors + get_bin_errors(input.bins())
