@@ -1,7 +1,7 @@
 NAME: {
     "mean": (
         dict(zip(*df_to_columns(IDENTIFIER_STATS)))
-        if groups
+        if IDENTIFIER_STATS.width > 1
         else IDENTIFIER_STATS.item()
     ),
 }
