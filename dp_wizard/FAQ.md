@@ -74,6 +74,31 @@ One thing to remember is that the synthetic data is derived from the contingency
 Contingency tables also make assumptions like bin ranges transparent to the user.
 
 
+### How can I match a required CSV header when I synthesize only some columns?
+
+Suppose a sponsor expects `score,site,age` but your synthetic table contains only `age` and `score`.
+Save the **Table** download as `synthetic.csv` in an empty folder and run this Python example there.
+Set `header` to the column names in a template you can share, in the required order.
+Use distinct, nonempty names and match the spelling of the downloaded columns exactly.
+
+```python
+import polars as pl
+
+header = ["score", "site", "age"]
+table = pl.read_csv("synthetic.csv", infer_schema=False)
+if set(table.columns) - set(header):
+    raise ValueError("Include every synthetic column in the header.")
+
+missing = set(header) - set(table.columns)
+aligned = table.with_columns(pl.lit(None).alias(name) for name in missing)
+aligned[header].write_csv("aligned.csv")
+```
+
+The new file keeps the released values in their original rows and leaves `site` blank.
+Reading the fields as text preserves leading zeros in values like `001`.
+You can do this without reopening the original data or repeating the analysis.
+
+
 ### Where can I learn more?
 
 One place to begin is [this slideshow](https://opendp.github.io/dp-wizard):
