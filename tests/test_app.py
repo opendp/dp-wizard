@@ -171,6 +171,41 @@ def test_local_app_validations(page: Page, local_app: ShinyAppProc):  # pragma: 
     # to run tests in parallel.
 
 
+def test_integer_mean_max_rows(page: Page, local_app: ShinyAppProc):  # pragma: no cover
+    page.goto(local_app.url)
+    page.locator("#max_rows").fill("330000000")
+    page.locator("#contributions").fill("1")
+    page.get_by_label("Choose Public Data").set_input_files(
+        {"name": "amount.csv", "mimeType": "text/csv", "buffer": b"amount\n2\n4\n"}
+    )
+    page.get_by_role("button", name="Define Analysis").click()
+    page.locator(".selectize-input").first.click()
+    page.get_by_text(": amount").first.click()
+    # Wait for the histogram inputs before switching statistics.
+    bins = page.get_by_label("Number of Bins")
+    expect(bins).to_be_visible()
+    statistic = page.get_by_label("Type of statistic")
+    statistic.select_option("Mean")
+    expect(bins).not_to_be_attached()
+    page.get_by_label("Lower Bound").fill("0")
+    page.get_by_label("Upper Bound").fill("30000000000")
+
+    # The two preview rows fit, but the maximum possible sum exceeds Int64.
+    warning = page.get_by_text("64-bit integer sum")
+    download = page.get_by_role("button", name="Download Results")
+    expect(warning).to_be_visible()
+    expect(download).to_be_disabled()
+
+    # Change only the dataset limit and keep the same analysis.
+    page.get_by_role("tab", name="Select Dataset").click()
+    page.locator("#max_rows").fill("100000000")
+    page.get_by_role("button", name="Define Analysis").click()
+    expect(statistic).to_have_value("Mean")
+    assert float(page.get_by_label("Upper Bound").input_value()) == 30_000_000_000
+    expect(warning).not_to_be_visible()
+    expect(download).to_be_enabled()
+
+
 @pytest.fixture(scope="session")
 def browser_context_args(browser_context_args):
     # Resize browser narrower than default for screenshots.
