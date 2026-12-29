@@ -423,6 +423,8 @@ def analysis_server(
                 contributions_entity=contributions_entity,
                 epsilon=epsilon,
                 row_count=int(input.row_count()),
+                max_rows=max_rows,
+                schema=csv_info().get_schema(),
                 groups=group_column_names,
                 statistic_names=statistic_names,
                 analysis_errors=analysis_errors,
