@@ -444,6 +444,7 @@ def analysis_server(
             group_server(
                 group_id,
                 name=groups_ids_to_names[group_id],
+                product=product,
                 group_keys=group_keys,
                 schema=csv_info().get_schema(),
             )

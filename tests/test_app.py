@@ -165,6 +165,17 @@ def test_local_app_validations(page: Page, local_app: ShinyAppProc):  # pragma: 
     expect(page.get_by_role("textbox", name="Upper Bound")).to_have_value("20")
     expect(page.locator(".shiny-output-error")).not_to_be_attached()
 
+    # Switching products updates the guidance without clearing public group keys.
+    keys = page.get_by_label("Known values for")
+    hint = page.get_by_text("column null, even if you increase epsilon")
+    expect(hint).not_to_be_visible()
+    keys.fill("1\n2")
+    page.get_by_role("tab", name="Select Dataset").click()
+    page.get_by_label("DP Synthetic Data").click()
+    define_analysis_button.click()
+    expect(hint).to_be_visible()
+    expect(keys).to_have_value("1\n2")
+
     # A separate test spends less time on parameter validation
     # and instead exercises all downloads.
     # Splitting the end-to-end tests minimizes the total time
