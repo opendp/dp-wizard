@@ -313,8 +313,8 @@ are ignored because of errors, it will bias results.
                     # Numeric columns will generally require cut points,
                     # unless they contain only a few distinct values.
                     cuts=CUTS,
-                    # Use categories known independently of the private data.
-                    # An empty list for a column gives only nulls in that column.
+                    # If you know the possible values for particular columns,
+                    # supply them here for better results:
                     keys=KEYS,
                 )
             )

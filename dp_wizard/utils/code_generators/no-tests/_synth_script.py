@@ -30,6 +30,8 @@ if __name__ == "__main__":
     args = parser.parse_args()
     synth_context, contributions = get_synth_context_contributions(path=args.csv)
 
+    # Use only categories known independently of the private data.
+    # An empty list in keys gives only nulls for that synthetic column.
     SYNTH_QUERY_BLOCK
     import sys
 
