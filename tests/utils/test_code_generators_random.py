@@ -1,10 +1,14 @@
 import warnings
+from contextlib import nullcontext
 
 import polars as pl
-from hypothesis import HealthCheck, given, settings
+import pytest
+from hypothesis import HealthCheck, example, given, settings
 from hypothesis import strategies as st
+from opendp.mod import OpenDPException
 
 from dp_wizard import package_root
+from dp_wizard.shiny.panels.analysis_panel.column_module import get_bound_errors
 from dp_wizard.types import ColumnName, Product
 from dp_wizard.utils.code_generators import (
     AnalysisPlan,
@@ -55,6 +59,13 @@ good_floats = st.floats(
     # TODO: https://github.com/opendp/dp-wizard/issues/796
     # notebook_note=good_strings,
 )
+@example(
+    bin_count=1,
+    epsilon=1.0,
+    lower_upper=(0.0, 10_000_000_000.0),
+    max_rows=1_000_000_000,
+    contributions=1,
+)
 def test_make_random_notebook(bin_count, epsilon, lower_upper, max_rows, contributions):
     lower_bound, upper_bound = lower_upper
     mean_plan_column = AnalysisPlanColumn(
@@ -68,7 +79,7 @@ def test_make_random_notebook(bin_count, epsilon, lower_upper, max_rows, contrib
         product=Product.STATISTICS,
         groups={},
         analysis_columns={ColumnName("2B"): [mean_plan_column]},
-        schema_columns={ColumnName("2B"): pl.Float32()},
+        schema_columns={ColumnName("2B"): pl.Int64()},
         contributions=contributions,
         contributions_entity="PLACEHOLDER",  # TODO: enum?
         path=abc_path,
@@ -81,7 +92,15 @@ def test_make_random_notebook(bin_count, epsilon, lower_upper, max_rows, contrib
     with warnings.catch_warnings():
         # Ignore future warning and epsilon > 5
         warnings.simplefilter(action="ignore")
-        exec(notebook_py, globals)
+        # The form checks the Int64 sum for column 2B. Run the rejected
+        # cases too, so the test catches a warning on a valid notebook.
+        errors = get_bound_errors(lower_bound, upper_bound, integer_mean_rows=max_rows)
+        with (
+            pytest.raises(OpenDPException, match="potential for overflow")
+            if errors
+            else nullcontext()
+        ):
+            exec(notebook_py, globals)
 
     # Close plots to avoid this warning:
     # > RuntimeWarning: More than 20 figures have been opened.
