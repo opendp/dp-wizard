@@ -261,6 +261,36 @@ def test_make_script(plan):
         assert result.returncode == 0
 
 
+def test_synthetic_cut_points(tmp_path, monkeypatch):
+    import matplotlib.pyplot as plt
+
+    monkeypatch.setattr(
+        "dp_wizard.utils.code_generators.notebook_generator.config_root", tmp_path
+    )
+    path = tmp_path / "mixed.csv"
+    path.write_text("rate,visits\n" + "0.2,1\n0.8,2\n" * 50)
+    plan = AnalysisPlan(
+        product=Product.SYNTHETIC_DATA,
+        path=str(path),
+        contributions=1,
+        contributions_entity="Person",
+        epsilon=1,
+        max_rows=100,
+        groups={},
+        analysis_columns={
+            ColumnName("rate"): [AnalysisPlanColumn(histogram.name, 0.1, 0.9, 4, 1)],
+            ColumnName("visits"): [AnalysisPlanColumn(histogram.name, 0, 2, 4, 1)],
+        },
+        schema_columns=CsvInfo(path).get_schema(),
+    )
+    namespace = {}
+    exec(NotebookGenerator(plan, "").make_py(reformat=True), namespace)
+    plt.close("all")
+    cuts = namespace["contingency_table"].cuts
+    assert cuts["rate"].to_list() == [0.1, 0.3, 0.5, 0.7, 0.9]
+    assert cuts["visits"].to_list() == [0, 1, 2]
+
+
 def test_tsv():
     path = Path(__file__).parent.parent / "fixtures/fake.tsv"
 
