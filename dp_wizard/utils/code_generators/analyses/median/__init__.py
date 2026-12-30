@@ -73,10 +73,8 @@ def make_query(code_gen, identifier, accuracy_name, stats_name):
 def make_output(code_gen, column_name, accuracy_name, stats_name):
     return (
         DefaultsTemplate(f"median_{code_gen._get_notebook_or_script()}_output", root)
-        .fill_expressions(
-            COLUMN_NAME=column_name,
-            STATS_NAME=stats_name,
-        )
+        .fill_values(COLUMN_NAME=column_name)
+        .fill_expressions(STATS_NAME=stats_name)
         .finish()  # pragma: no cover
     )
 

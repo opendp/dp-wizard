@@ -1,5 +1,6 @@
+column_name = COLUMN_NAME
 print(
-    f"DP medians for COLUMN_NAME "
+    f"DP medians for {column_name} "
     f"assuming {contributions} contributions per individual"
 )
 

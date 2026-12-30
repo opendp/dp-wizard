@@ -81,3 +81,26 @@ def test_histogram_group_named_count(tmp_path, monkeypatch):
     columns = namespace["age_stats"].columns
     assert columns[:-1] == ["age_bin", "count", "count_"]
     assert columns[-1] not in plan.groups
+
+
+@pytest.mark.parametrize(
+    "stat,label", [(mean, "means"), (median, "medians"), (histogram, "counts")]
+)
+def test_literal_column_label(tmp_path, monkeypatch, capsys, stat, label):
+    import matplotlib.pyplot as plt
+
+    name = "Worker's income {2025}"
+    plan = make_plan(tmp_path, {name: stat}, groups=("region",))
+    plan.groups["region"] = ["one"]
+    monkeypatch.setattr(sys, "argv", ["analysis.py", "--csv", plan.path])
+    monkeypatch.setattr(
+        "dp_wizard.utils.code_generators.notebook_generator.config_root", tmp_path
+    )
+    expected = f"DP {label} for {name}"
+    exec(ScriptGenerator(plan, "").make_py(), {"__name__": "__main__"})
+    assert expected in capsys.readouterr().out
+
+    exec(NotebookGenerator(plan, "").make_py(), {})
+    ax = plt.gca()
+    plt.close(ax.figure)
+    assert ax.get_title().startswith(expected)
