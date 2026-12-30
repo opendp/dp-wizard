@@ -8,6 +8,13 @@ import polars as pl
 from dp_wizard.types import ColumnId, ColumnLabel, ColumnName, CsvInfo
 
 
+def literal_column_selector(name: str) -> str:
+    """Select one CSV header even if Polars would expand it in pl.col()."""
+    if name == "*" or (name.startswith("^") and name.endswith("$")):
+        return f"^{re.escape(name)}$"
+    return name
+
+
 def convert_text(text: str, target_type: pl.DataType) -> list[str | float]:
     """
     >>> convert_text("\\n\\n before\\n \\nand, after \\n\\n", pl.String)

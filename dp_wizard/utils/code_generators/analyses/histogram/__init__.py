@@ -3,6 +3,7 @@ from dp_wizard.utils.code_generators.abstract_generator import (
     DefaultsTemplate,
     get_template_root,
 )
+from dp_wizard.utils.csv_helper import literal_column_selector
 
 name = StatisticName("Histogram")
 blurb_md = """
@@ -136,6 +137,7 @@ def make_column_config_block(
             UPPER_BOUND=upper_bound,
             BIN_COUNT=bin_count,
             COLUMN_NAME=column_name,
+            COLUMN_SELECTOR=literal_column_selector(column_name),
             BIN_COLUMN_NAME=f"{identifier}_bin",
         )
         .finish()

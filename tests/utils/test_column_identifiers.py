@@ -8,6 +8,8 @@ from dp_wizard.utils.code_generators import AnalysisPlan, AnalysisPlanColumn
 from dp_wizard.utils.code_generators.analyses import histogram, mean, median
 from dp_wizard.utils.code_generators.notebook_generator import NotebookGenerator
 from dp_wizard.utils.code_generators.script_generator import ScriptGenerator
+from dp_wizard.utils.dp_helper import make_accuracy_histogram
+from dp_wizard.utils.shared.bins import make_cut_points
 
 
 def make_plan(tmp_path, columns, groups=()):
@@ -71,6 +73,22 @@ def test_distinct_bin_columns(tmp_path, monkeypatch):
         column = result.columns[0]
         assert column not in columns
         assert namespace[f"{column}_expr"].meta.root_names() == [name]
+
+
+@pytest.mark.parametrize("name", ["^income$", "*"])
+def test_histogram_uses_literal_header(name):
+    data = pl.DataFrame({name: [2], "income": [95]})
+    code = histogram.make_column_config_block(name, 0, 100, 2, identifier="amount")
+    namespace = {"pl": pl, "make_cut_points": make_cut_points}
+    exec(code, namespace)
+    # Check the bin before noise is added to the counts.
+    assert data.select(namespace["amount_bin_expr"]).item() == "(0, 50]"
+
+
+def test_histogram_preview_with_star_header():
+    data = pl.LazyFrame({"*": [2], "income": [95]})
+    # Selecting both columns would produce two expressions named "bin".
+    make_accuracy_histogram(data, "*", 1, 0, 100, 2, 1, 1.0)
 
 
 def test_histogram_group_named_count(tmp_path, monkeypatch):
