@@ -1,4 +1,5 @@
 from abc import ABC, abstractmethod
+from dataclasses import replace
 from functools import cached_property
 from math import gcd
 from typing import Iterable
@@ -190,15 +191,37 @@ are ignored because of errors, it will bias results.
             used.update((candidate, f"{candidate}_bin"))
         return identifiers
 
+    @property
+    def _group_sources(self) -> dict[ColumnName, ColumnName]:
+        # A grouping key must be a single column in the margin, query and
+        # public-key join. Resolve selectors before creating the context.
+        plan = self.analysis_plan
+        sources = {}
+        for i, name in enumerate(plan.groups):
+            if literal_column_selector(name) == name:
+                continue
+            source = f"_group_{i}"
+            while source in plan.schema_columns or source in plan.groups:
+                source += "_"
+            sources[name] = ColumnName(source)
+        return sources
+
+    def _query_plan(self) -> AnalysisPlan:
+        sources = self._group_sources
+        plan = self.analysis_plan
+        if not sources:
+            return plan
+        groups = {sources.get(name, name): keys for name, keys in plan.groups.items()}
+        return replace(plan, groups=groups)
+
     def _summary_source(self, name: ColumnName) -> str:
         # OpenDP needs a named column for a mean or median, not a Polars
         # selector. Histograms already resolve selectors when creating bins.
         from dp_wizard.utils.code_generators.analyses import histogram
 
         plan = self.analysis_plan
-        if (
-            literal_column_selector(name) == name
-            or plan.analysis_columns[name][0].statistic_name == histogram.name
+        if plan.analysis_columns[name][0].statistic_name == histogram.name or (
+            literal_column_selector(name) == name and name not in plan.groups
         ):
             return name
         source = f"{self._identifiers[name]}_source"
@@ -243,15 +266,28 @@ are ignored because of errors, it will bias results.
 
         statistic = get_statistic_by_name(plan[0].statistic_name)
         query = statistic.make_query(
-            code_gen=self,
+            code_gen=type(self)(self._query_plan(), self.note),
             identifier=identifier,
             accuracy_name=accuracy_name,
             stats_name=stats_name,
         )
+        # Restore original headers only after collection. Restoring "*"
+        # earlier would expand it again during grouped imputation.
+        rename: dict[str, str] = {
+            source: name for name, source in self._group_sources.items()
+        }
+        if rename:
+            query += f"\ngroups = [{rename!r}.get(key, key) for key in groups]"
         source = self._summary_source(column_name)
         if source != column_name:
-            # Restoring "*" earlier would expand it during grouped imputation.
-            rename = {source: column_name}
+            # The same numeric column can be a key and a measure.
+            label = column_name
+            if label in self.analysis_plan.groups:
+                label = f"{column_name} ({statistic.name.lower()})"
+                while label in self.analysis_plan.groups:
+                    label += "_"
+            rename[source] = label
+        if rename:
             query += f"\n{stats_name} = {stats_name}.rename({rename!r})\n{stats_name}"
         output = statistic.make_output(
             code_gen=self,
@@ -315,12 +351,16 @@ are ignored because of errors, it will bias results.
         )
         margins_list = self._make_margins_list(
             bin_names=[f"{name}_bin" for name in bin_column_names],
-            groups=self.analysis_plan.groups,
+            groups=self._query_plan().groups,
             max_rows=self.analysis_plan.max_rows,
         )
         extra_columns = [f"{name}_bin_expr" for name in bin_column_names]
-        for name in self.analysis_plan.analysis_columns:
-            source = self._summary_source(name)
+        sources = [
+            (name, self._summary_source(name))
+            for name in self.analysis_plan.analysis_columns
+        ]
+        sources.extend(self._group_sources.items())
+        for name, source in sources:
             if source != name:
                 selector = literal_column_selector(name)
                 extra_columns.append(f"pl.col({selector!r}).alias({source!r})")
