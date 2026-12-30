@@ -50,7 +50,7 @@ def df_to_columns(df: DataFrame):
 
 def plot_bars(
     df: DataFrame, title: str, error: float = 0, *, allow_negative: bool = False
-):  # pragma: no cover
+):
     """
     Given a Dataframe, make a bar plot of the data in the last column,
     with labels from the prior columns.

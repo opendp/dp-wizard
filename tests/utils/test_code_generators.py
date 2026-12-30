@@ -238,6 +238,7 @@ def test_grouped_plot_limits(analysis, values):
 @pytest.mark.parametrize("plan", plans, ids=id_for_plan)
 def test_make_notebook(plan):
     notebook_py = NotebookGenerator(plan, "Note goes here!").make_py(reformat=True)
+    assert "# pragma: no cover" not in notebook_py
     print(number_lines(notebook_py))
     globals = {}
     exec(notebook_py, globals)
@@ -284,6 +285,7 @@ def test_make_script(plan):
     assert "# -" not in script
     assert "# +" not in script
     assert "tags=" not in script
+    assert "# pragma: no cover" not in script
 
     with NamedTemporaryFile(mode="w") as fp:
         fp.write(script)
