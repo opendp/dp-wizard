@@ -43,6 +43,33 @@ def test_qa_app(page: Page, qa_app: ShinyAppProc):  # pragma: no cover
     expect(page.get_by_text('raise Exception("qa_mode!")')).to_be_visible()
 
 
+def test_group_bound_before_download(
+    page: Page, qa_app: ShinyAppProc
+):  # pragma: no cover
+    page.goto(qa_app.url)
+    page.locator("#max_rows").fill("10000")
+    page.locator("#contributions").fill("1")
+    page.get_by_role("button", name="Define Analysis").click()
+    page.locator(".selectize-input").nth(0).click()
+    page.get_by_text(": grade").click()
+    page.get_by_label("Type of statistic").select_option("Mean")
+    page.get_by_label("Lower").fill("0")
+    page.get_by_label("Upper").fill("10")
+
+    download = page.get_by_role("button", name="Download Results")
+    notice = page.get_by_text("at most 100 distinct groups")
+    download.click()
+    expect(notice).not_to_be_visible()
+
+    page.get_by_role("tab", name="Define Analysis").click()
+    page.locator(".selectize-input").nth(1).click()
+    page.locator(".selectize-dropdown-content:visible").get_by_text(
+        ": class_year_str"
+    ).click()
+    download.click()
+    expect(notice).to_be_visible()
+
+
 def test_local_app_validations(page: Page, local_app: ShinyAppProc):  # pragma: no cover
     pick_dataset_text = "How many rows of your data"
     perform_analysis_text = "Select numeric columns to calculate statistics on"

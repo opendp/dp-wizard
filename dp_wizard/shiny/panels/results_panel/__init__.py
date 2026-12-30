@@ -33,6 +33,7 @@ from dp_wizard.utils.code_generators.notebook_generator import (
     NotebookGenerator,
 )
 from dp_wizard.utils.code_generators.script_generator import ScriptGenerator
+from dp_wizard.utils.constraints import DEFAULT_MAX_GROUPS
 
 _wait_message = "Please wait."
 
@@ -206,7 +207,20 @@ def results_server(
         ]
         if product() == Product.SYNTHETIC_DATA:
             downloads.append("Contingency Table")
+
+        group_notice = None
+        if not disabled and product() == Product.STATISTICS and group_column_names():
+            group_notice = warning_md_box(
+                f"""
+                This analysis assumes at most {DEFAULT_MAX_GROUPS} distinct groups
+                across all selected grouping columns. If you can't confirm this
+                from public information, download the **unexecuted notebook**
+                or **script** under **Code**. Set `max_groups` to a public upper
+                bound before running it.
+                """
+            )
         return [
+            group_notice,
             tutorial_box(
                 is_tutorial_mode(),
                 """

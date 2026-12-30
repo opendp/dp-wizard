@@ -11,6 +11,7 @@ from dp_wizard.utils.code_generators import (
     make_privacy_loss_block,
     make_privacy_unit_block,
 )
+from dp_wizard.utils.constraints import DEFAULT_MAX_GROUPS
 from dp_wizard.utils.dp_helper import confidence
 from dp_wizard.utils.shared.bins import make_cut_points
 
@@ -125,18 +126,17 @@ are ignored because of errors, it will bias results.
     ):
         import opendp.prelude as dp
 
-        def basic_template(GROUPS, MAX_ROWS):
-            # "max_partition_length" should be a loose upper bound,
-            # for example, the size of the total population being sampled.
-            # https://docs.opendp.org/en/OPENDP_V_VERSION/api/python/opendp.extras.polars.html#opendp.extras.polars.Margin.max_partition_length
-            #
-            # In production, "max_groups" should be set by considering
-            # the number of possible values for each grouping column,
-            # and taking their product.
+        def basic_template(GROUPS, MAX_ROWS, MAX_GROUPS):
+            # max_length bounds the number of rows in any one group.
+            # max_groups bounds the number of distinct combinations of group values.
+            # Use public information to set this bound before running the analysis.
+            # For example, 20 districts and 6 grades allow up to 120 combinations
+            # if those choices cover all possible values, including missing values.
+            # https://docs.opendp.org/en/OPENDP_V_VERSION/api/python/opendp.extras.polars.html#opendp.extras.polars.Margin
             dp.polars.Margin(
                 by=list(GROUPS.keys()),
                 max_length=MAX_ROWS,
-                max_groups=100,
+                max_groups=MAX_GROUPS,
             )
 
         def bin_template(GROUPS, BIN_NAME):
@@ -147,7 +147,9 @@ are ignored because of errors, it will bias results.
 
         margins = [
             DefaultsTemplate(basic_template)
-            .fill_values(GROUPS=groups, MAX_ROWS=max_rows)
+            .fill_values(
+                GROUPS=groups, MAX_ROWS=max_rows, MAX_GROUPS=DEFAULT_MAX_GROUPS
+            )
             .finish()
         ]
         for bin_name in bin_names:
