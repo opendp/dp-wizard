@@ -65,8 +65,8 @@ def plot_bars(
     cmap = plt.cm.tab10  # pyright: ignore[reportAttributeAccessIssue]
     bar_colors = [cmap(top_bins.index(get_group(b)) % cmap.N) for b in bins]
     axes.bar(bins, values, color=bar_colors, yerr=error)
-    axes.set_xticks(bins, bins, rotation=45)
+    axes.set_xticks(bins, bins, rotation=45, parse_math=False)
     # Counts start at zero, but grouped means and medians can be negative.
     if not allow_negative or min(values, default=0) >= 0:
         axes.set_ylim(bottom=0)
-    axes.set_title(title)
+    axes.set_title(title, parse_math=False)

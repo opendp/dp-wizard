@@ -235,6 +235,30 @@ def test_grouped_plot_limits(analysis, values):
         assert low <= min(values) and high >= max(0, max(values))
 
 
+def test_plot_dollar_ranges():
+    from io import StringIO
+    from xml.etree import ElementTree
+
+    import matplotlib.pyplot as plt
+
+    from dp_wizard.utils.shared.plots import plot_bars
+
+    title = "Income $0 to $30"
+    groups = ["$10 to $20", "$20 to $30"]
+    svg = StringIO()
+    with plt.rc_context({"svg.fonttype": "none"}):
+        plot_bars(pl.DataFrame({"group": groups, "count": [3, 5]}), title)
+        plt.savefig(svg, format="svg")
+        plt.close()
+
+    # The original labels survive in SVG comments even when rendered as math.
+    labels = {
+        node.text
+        for node in ElementTree.fromstring(svg.getvalue()).iterfind(".//{*}text")
+    }
+    assert {title, *groups} <= labels
+
+
 @pytest.mark.parametrize("plan", plans, ids=id_for_plan)
 def test_make_notebook(plan):
     notebook_py = NotebookGenerator(plan, "Note goes here!").make_py(reformat=True)
