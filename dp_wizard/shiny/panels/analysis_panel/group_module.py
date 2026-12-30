@@ -52,11 +52,19 @@ def group_server(
             case _:
                 datatype = str(pl_datatype)
         if product() == Product.SYNTHETIC_DATA:
+            comma_hint = (
+                "Commas also separate categories, so `Washington, DC` becomes "
+                "two entries. Use the same label without commas here and in "
+                "the input file."
+                if pl_datatype == pl.String
+                else ""
+            )
             message = f"""
                 For `{name}`, enter public categories, one per line.
                 Use only values known independently of the private data.
                 Leaving this list empty makes every value in this synthetic
                 column null, even if you increase epsilon.
+                {comma_hint}
                 """
         else:
             message = f"""
