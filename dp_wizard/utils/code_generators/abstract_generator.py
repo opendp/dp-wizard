@@ -13,6 +13,7 @@ from dp_wizard.utils.code_generators import (
     make_privacy_loss_block,
     make_privacy_unit_block,
 )
+from dp_wizard.utils.csv_helper import literal_column_selector
 from dp_wizard.utils.dp_helper import confidence
 from dp_wizard.utils.shared.bins import make_cut_points
 
@@ -189,10 +190,26 @@ are ignored because of errors, it will bias results.
             used.update((candidate, f"{candidate}_bin"))
         return identifiers
 
+    def _summary_source(self, name: str) -> str:
+        # OpenDP needs a named column for a mean or median, not a Polars
+        # selector. Histograms already resolve selectors when creating bins.
+        from dp_wizard.utils.code_generators.analyses import histogram
+
+        plan = self.analysis_plan
+        if (
+            literal_column_selector(name) == name
+            or plan.analysis_columns[name][0].statistic_name == histogram.name
+        ):
+            return name
+        source = f"{self._identifiers[name]}_source"
+        while source in plan.schema_columns or source in plan.groups:
+            source += "_"
+        return source
+
     def _make_column_config_dict(self):
         return {
             name: make_column_config_block(
-                name=name,
+                name=self._summary_source(name),
                 identifier=self._identifiers[name],
                 statistic_name=col[0].statistic_name,
                 lower_bound=col[0].lower_bound,
@@ -231,6 +248,11 @@ are ignored because of errors, it will bias results.
             accuracy_name=accuracy_name,
             stats_name=stats_name,
         )
+        source = self._summary_source(column_name)
+        if source != column_name:
+            # Restoring "*" earlier would expand it during grouped imputation.
+            rename = {source: column_name}
+            query += f"\n{stats_name} = {stats_name}.rename({rename!r})\n{stats_name}"
         output = statistic.make_output(
             code_gen=self,
             column_name=column_name,
@@ -296,12 +318,17 @@ are ignored because of errors, it will bias results.
             groups=self.analysis_plan.groups,
             max_rows=self.analysis_plan.max_rows,
         )
-        extra_columns = ", ".join(f"{name}_bin_expr" for name in bin_column_names)
+        extra_columns = [f"{name}_bin_expr" for name in bin_column_names]
+        for name in self.analysis_plan.analysis_columns:
+            source = self._summary_source(name)
+            if source != name:
+                selector = literal_column_selector(name)
+                extra_columns.append(f"pl.col({selector!r}).alias({source!r})")
         return (
             DefaultsTemplate("stats_context", template_root)
             .fill_expressions(
                 MARGINS_LIST=margins_list,
-                EXTRA_COLUMNS=extra_columns,
+                EXTRA_COLUMNS=", ".join(extra_columns),
                 WEIGHTS=self._make_weights_expression(),
             )
             .fill_blocks(

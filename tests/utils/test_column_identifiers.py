@@ -35,8 +35,14 @@ def make_plan(tmp_path, columns, groups=()):
 
 
 @pytest.mark.parametrize("generator", [ScriptGenerator, NotebookGenerator])
-def test_distinct_column_releases(tmp_path, monkeypatch, generator):
-    columns = {"hw number": mean, "hw-number": median, "hw_number_2": mean}
+@pytest.mark.parametrize(
+    "columns",
+    [
+        {"hw number": mean, "hw-number": median, "hw_number_2": mean},
+        {"^income$": mean, "income": median, "*": median, "_income__source": mean},
+    ],
+)
+def test_distinct_column_releases(tmp_path, monkeypatch, generator, columns):
     plan = make_plan(tmp_path, columns)
     monkeypatch.setattr(sys, "argv", ["analysis.py", "--csv", plan.path])
     monkeypatch.setattr(
@@ -46,12 +52,28 @@ def test_distinct_column_releases(tmp_path, monkeypatch, generator):
     exec(generator(plan, "").make_py(), namespace)
     results = [v for k, v in namespace.items() if k.endswith("_stats")]
     assert [df.columns for df in results] == [[name] for name in columns]
+    # An intermediate column must not replace another input like _income__source.
+    inputs = {
+        v.meta.root_names()[0] for k, v in namespace.items() if k.endswith("_expr")
+    }
+    assert len(inputs) == len(columns)
     if generator is NotebookGenerator:
         # Compare the report to the same releases, not to expected noisy values.
         assert namespace["flat_report"] == {
             f"{name}: {stat.name.lower()}": df.item()
             for (name, stat), df in zip(columns.items(), results)
         }
+
+
+def test_star_mean_with_public_groups(tmp_path, monkeypatch):
+    plan = make_plan(tmp_path, {"*": mean}, groups=("region",))
+    plan.groups["region"] = ["one"]
+    monkeypatch.setattr(sys, "argv", ["analysis.py", "--csv", plan.path])
+    namespace = {"__name__": "__main__"}
+    exec(ScriptGenerator(plan, "").make_py(), namespace)
+    (result,) = [v for k, v in namespace.items() if k.endswith("_stats")]
+    assert result.columns[0] == "region"
+    assert result.columns[-1] == "*"
 
 
 def test_distinct_bin_columns(tmp_path, monkeypatch):
