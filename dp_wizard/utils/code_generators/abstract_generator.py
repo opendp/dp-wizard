@@ -5,7 +5,7 @@ from typing import Iterable
 from unicodedata import normalize
 
 from dp_wizard import get_template_root, opendp_version, package_root
-from dp_wizard.types import ColumnIdentifier, Product
+from dp_wizard.types import ColumnIdentifier, ColumnName, Product
 from dp_wizard.utils.code_generators import (
     AnalysisPlan,
     DefaultsTemplate,
@@ -190,7 +190,7 @@ are ignored because of errors, it will bias results.
             used.update((candidate, f"{candidate}_bin"))
         return identifiers
 
-    def _summary_source(self, name: str) -> str:
+    def _summary_source(self, name: ColumnName) -> str:
         # OpenDP needs a named column for a mean or median, not a Polars
         # selector. Histograms already resolve selectors when creating bins.
         from dp_wizard.utils.code_generators.analyses import histogram
