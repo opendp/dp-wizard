@@ -306,17 +306,19 @@ are ignored because of errors, it will bias results.
 
     def _make_synth_query(self):
         def template(synth_context, COLUMNS, BINS, plot_bars, KEYS):
+            from math import floor
+
             query = synth_context.query().select(*COLUMNS)
             schema = query.collect_schema()
             cuts = {}
             for name, (lower, upper, bins) in BINS.items():
-                # OpenDP requires cut points to match the input column's type.
+                points = make_cut_points(lower, upper, bins)
                 if schema[name].is_integer():
-                    points = make_cut_points(int(lower), int(upper), bins)
-                    # Truncating to integers can create duplicate cut points.
-                    cuts[name] = sorted({int(x) for x in points})
+                    # OpenDP needs integer cuts here. For right-closed intervals,
+                    # x <= -1.5 means x <= -2 for integer x.
+                    cuts[name] = sorted({floor(x) for x in points})
                 else:
-                    cuts[name] = make_cut_points(lower, upper, bins)
+                    cuts[name] = points
 
             synth_query = query.contingency_table(
                 cuts=cuts,

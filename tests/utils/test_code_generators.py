@@ -268,7 +268,7 @@ def test_synthetic_cut_points(tmp_path, monkeypatch):
         "dp_wizard.utils.code_generators.notebook_generator.config_root", tmp_path
     )
     path = tmp_path / "mixed.csv"
-    path.write_text("rate,visits\n" + "0.2,1\n0.8,2\n" * 50)
+    path.write_text("rate,visits,change\n" + "0.2,1,-1\n0.8,2,1\n" * 50)
     plan = AnalysisPlan(
         product=Product.SYNTHETIC_DATA,
         path=str(path),
@@ -280,6 +280,7 @@ def test_synthetic_cut_points(tmp_path, monkeypatch):
         analysis_columns={
             ColumnName("rate"): [AnalysisPlanColumn(histogram.name, 0.1, 0.9, 4, 1)],
             ColumnName("visits"): [AnalysisPlanColumn(histogram.name, 0, 2, 4, 1)],
+            ColumnName("change"): [AnalysisPlanColumn(histogram.name, -3.5, 4.5, 4, 1)],
         },
         schema_columns=CsvInfo(path).get_schema(),
     )
@@ -289,6 +290,8 @@ def test_synthetic_cut_points(tmp_path, monkeypatch):
     cuts = namespace["contingency_table"].cuts
     assert cuts["rate"].to_list() == [0.1, 0.3, 0.5, 0.7, 0.9]
     assert cuts["visits"].to_list() == [0, 1, 2]
+    # The cut at -1.5 must keep -1 in the interval to its right.
+    assert cuts["change"].to_list() == [-4, -2, 0, 2, 4]
 
 
 def test_tsv():
