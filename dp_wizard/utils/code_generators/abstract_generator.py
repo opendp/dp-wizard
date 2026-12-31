@@ -379,15 +379,19 @@ are ignored because of errors, it will bias results.
 
     @property
     def _synth_sources(self) -> dict[ColumnName, ColumnName]:
-        # OpenDP reserves "len" for counts in the melted contingency table.
+        # OpenDP reserves "len" for counts. Polars also treats "*" and
+        # names like "^income$" as selectors in the synthetic query.
         plan = self.analysis_plan
         selected = plan.analysis_columns.keys() | plan.groups.keys()
-        if ColumnName("len") not in selected:
-            return {}
-        source = "len_"
-        while source in selected or source in plan.schema_columns:
-            source += "_"
-        return {ColumnName("len"): ColumnName(source)}
+        sources = {}
+        for name in sorted(selected):
+            if name != "len" and literal_column_selector(name) == name:
+                continue
+            source = f"{name}_"
+            while source in selected or source in plan.schema_columns:
+                source += "_"
+            sources[name] = ColumnName(source)
+        return sources
 
     def _make_partial_synth_context(self):
         privacy_unit_block = make_privacy_unit_block(
@@ -489,12 +493,16 @@ are ignored because of errors, it will bias results.
         sources = self._synth_sources
         cuts = {sources.get(k, k): v for k, v in cuts.items()}
         keys = {sources.get(k, k): v for k, v in self.analysis_plan.groups.items()}
-        # Swap the count and source names together so neither can overwrite the other.
         restore = {source: name for name, source in sources.items()}
+        # Only "len" needs a swap: the melted table also has a count column.
+        melted = restore.copy()
+        count = ColumnName("len")
+        if count in sources:
+            melted[count] = sources[count]
         return (
             DefaultsTemplate(template)
             .fill_attributes(
-                RESTORE_COUNTS=f"rename({restore | sources!r})" if sources else None,
+                RESTORE_COUNTS=f"rename({melted!r})" if sources else None,
                 RESTORE_COLUMNS=f"rename({restore!r})" if sources else None,
             )
             .fill_values(
