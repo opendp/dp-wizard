@@ -173,3 +173,24 @@ def test_literal_column_label(tmp_path, monkeypatch, capsys, stat, label):
     ax = plt.gca()
     plt.close(ax.figure)
     assert ax.get_title().startswith(expected)
+
+
+@pytest.mark.parametrize("generator", [ScriptGenerator, NotebookGenerator])
+@pytest.mark.parametrize("value, group", [("len", "len_"), ("len_", "len")])
+def test_synthetic_count_name(tmp_path, monkeypatch, generator, value, group):
+    import matplotlib.pyplot as plt
+
+    plan = make_plan(tmp_path, {value: histogram}, [group])
+    plan.product = Product.SYNTHETIC_DATA
+    plan.groups[group] = ["one"]
+    monkeypatch.setattr(sys, "argv", ["analysis.py", "--csv", plan.path])
+    monkeypatch.setattr(
+        "dp_wizard.utils.code_generators.notebook_generator.config_root", tmp_path
+    )
+    namespace = {"__name__": "__main__"}
+    try:
+        exec(generator(plan, "").make_py(), namespace)
+        assert namespace["synthetic_data"].columns == [value, group]
+        assert namespace["contingency_table_melted"].columns == [value, group, "len__"]
+    finally:
+        plt.close("all")

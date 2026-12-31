@@ -377,6 +377,18 @@ are ignored because of errors, it will bias results.
             )
         )
 
+    @property
+    def _synth_sources(self) -> dict[ColumnName, ColumnName]:
+        # OpenDP reserves "len" for counts in the melted contingency table.
+        plan = self.analysis_plan
+        selected = plan.analysis_columns.keys() | plan.groups.keys()
+        if ColumnName("len") not in selected:
+            return {}
+        source = "len_"
+        while source in selected or source in plan.schema_columns:
+            source += "_"
+        return {ColumnName("len"): ColumnName(source)}
+
     def _make_partial_synth_context(self):
         privacy_unit_block = make_privacy_unit_block(
             contributions=self.analysis_plan.contributions,
@@ -387,9 +399,14 @@ are ignored because of errors, it will bias results.
             epsilon=self.analysis_plan.epsilon,
             max_rows=self.analysis_plan.max_rows,
         )
-        return DefaultsTemplate("synth_context", template_root).fill_blocks(
-            PRIVACY_UNIT_BLOCK=privacy_unit_block,
-            PRIVACY_LOSS_BLOCK=privacy_loss_block,
+        sources = self._synth_sources
+        return (
+            DefaultsTemplate("synth_context", template_root)
+            .fill_attributes(RENAME=f"rename({sources!r})" if sources else None)
+            .fill_blocks(
+                PRIVACY_UNIT_BLOCK=privacy_unit_block,
+                PRIVACY_LOSS_BLOCK=privacy_loss_block,
+            )
         )
 
     def _make_synth_query(self):
@@ -420,7 +437,9 @@ are ignored because of errors, it will bias results.
             possible_rows = prod([len(v) for v in contingency_table.keys.values()])
             max_rows = 100_000
             if possible_rows < max_rows:
-                contingency_table_melted = contingency_table.project_melted(COLUMNS)
+                contingency_table_melted = contingency_table.project_melted(
+                    COLUMNS
+                ).RESTORE_COUNTS
                 if possible_rows < 200:
                     plot_bars(contingency_table_melted, title="Contingency Table")
             else:
@@ -442,7 +461,7 @@ are ignored because of errors, it will bias results.
 
             with warnings.catch_warnings():
                 warnings.simplefilter(action="ignore", category=FutureWarning)
-                synthetic_data = contingency_table.synthesize()
+                synthetic_data = contingency_table.synthesize().RESTORE_COLUMNS
             synthetic_data  # pyright: ignore[reportUnusedExpression]
             # -
 
@@ -467,12 +486,19 @@ are ignored because of errors, it will bias results.
             )
             for (k, v) in self.analysis_plan.analysis_columns.items()
         }
-        keys = self.analysis_plan.groups
+        sources = self._synth_sources
+        cuts = {sources.get(k, k): v for k, v in cuts.items()}
+        keys = {sources.get(k, k): v for k, v in self.analysis_plan.groups.items()}
+        # Swap the count and source names together so neither can overwrite the other.
+        restore = {source: name for name, source in sources.items()}
         return (
             DefaultsTemplate(template)
+            .fill_attributes(
+                RESTORE_COUNTS=f"rename({restore | sources!r})" if sources else None,
+                RESTORE_COLUMNS=f"rename({restore!r})" if sources else None,
+            )
             .fill_values(
-                COLUMNS=list(self.analysis_plan.analysis_columns.keys())
-                + list(self.analysis_plan.groups.keys()),
+                COLUMNS=list(cuts) + list(keys),
                 CUTS=cuts,
                 KEYS=keys,
             )
