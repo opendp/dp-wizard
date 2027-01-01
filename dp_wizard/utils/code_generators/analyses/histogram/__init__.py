@@ -54,10 +54,14 @@ def make_query(code_gen, identifier, accuracy_name, stats_name):
 
     bin_name = f"{identifier}_bin"
     groups = code_gen.analysis_plan.groups
-    if not groups:
+    if code_gen.analysis_plan.has_public_histogram_keys():
+        keys = "make_bin_keys(BIN_NAME, CUT_POINTS)"
+        if groups:
+            keys += '.join(pl.LazyFrame(GROUPING_KEYS).unique(), how="cross")'
         with_keys = (
-            DefaultsTemplate("with_keys(make_bin_keys(BIN_NAME, CUT_POINTS))")
+            DefaultsTemplate(f"with_keys({keys})")
             .fill_values(BIN_NAME=bin_name)
+            .fill_values(optional=True, GROUPING_KEYS=groups)
             .fill_expressions(CUT_POINTS=f"{identifier}_cut_points")
             .finish()
         )

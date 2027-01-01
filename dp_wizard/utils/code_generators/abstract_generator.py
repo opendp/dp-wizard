@@ -150,13 +150,13 @@ are ignored because of errors, it will bias results.
             .fill_values(GROUPS=groups, MAX_ROWS=max_rows)
             .finish()
         ]
-        # Ungrouped histograms declare their complete bin keys in the query.
-        for bin_name in bin_names if groups else ():
-            margins.append(
-                DefaultsTemplate(bin_template)
-                .fill_values(GROUPS=groups, BIN_NAME=bin_name)
-                .finish()
-            )
+        if not self.analysis_plan.has_public_histogram_keys():
+            for bin_name in bin_names:
+                margins.append(
+                    DefaultsTemplate(bin_template)
+                    .fill_values(GROUPS=groups, BIN_NAME=bin_name)
+                    .finish()
+                )
 
         margins_list = "[" + ", ".join(margins) + "\n    ]"
         return margins_list
