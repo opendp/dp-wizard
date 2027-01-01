@@ -55,6 +55,8 @@ def plot_bars(
     Given a Dataframe, make a bar plot of the data in the last column,
     with labels from the prior columns.
     """
+    from math import isfinite
+
     import matplotlib.pyplot as plt
 
     plt.rcParams["figure.figsize"] = (12, 4)
@@ -63,10 +65,21 @@ def plot_bars(
     _figure, axes = plt.subplots()
     top_bins = list({get_group(b) for b in bins})
     cmap = plt.cm.tab10  # pyright: ignore[reportAttributeAccessIssue]
-    bar_colors = [cmap(top_bins.index(get_group(b)) % cmap.N) for b in bins]
-    axes.bar(bins, values, color=bar_colors, yerr=error)
-    axes.set_xticks(bins, bins, rotation=45, parse_math=False)
+    # A non-finite mean would leave the same blank space as a real zero.
+    labels = list(bins)
+    positions = []
+    heights = []
+    colors = []
+    for i, (label, value) in enumerate(zip(bins, values)):
+        if not isfinite(value):
+            labels[i] += "\n(no finite estimate)"
+            continue
+        positions.append(i)
+        heights.append(value)
+        colors.append(cmap(top_bins.index(get_group(label)) % cmap.N))
+    axes.bar(positions, heights, color=colors, yerr=error)
+    axes.set_xticks(range(len(labels)), labels, rotation=45, parse_math=False)
     # Counts start at zero, but grouped means and medians can be negative.
-    if not allow_negative or min(values, default=0) >= 0:
+    if not allow_negative or min(heights, default=0) >= 0:
         axes.set_ylim(bottom=0)
     axes.set_title(title, parse_math=False)

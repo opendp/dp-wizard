@@ -235,6 +235,32 @@ def test_grouped_plot_limits(analysis, values):
         assert low <= min(values) and high >= max(0, max(values))
 
 
+@pytest.mark.parametrize(
+    "values,positions,heights",
+    [
+        ([float("inf"), 0.0, float("-inf"), -4.0], [1, 3], [0.0, -4.0]),
+        ([float("nan"), float("inf")], [], []),
+    ],
+)
+def test_plot_marks_nonfinite_estimates(values, positions, heights):
+    import matplotlib.pyplot as plt
+
+    from dp_wizard.utils.shared.plots import plot_bars
+
+    groups = list("ABCD"[: len(values)])
+    plot_bars(
+        pl.DataFrame({"group": groups, "mean": values}), "Means", allow_negative=True
+    )
+    ax = plt.gca()
+    plt.close(ax.figure)
+    assert [bar.get_height() for bar in ax.patches] == heights
+    assert [bar.get_center()[0] for bar in ax.patches] == pytest.approx(positions)
+    assert [tick.get_text() for tick in ax.get_xticklabels()] == [
+        label if i in positions else f"{label}\n(no finite estimate)"
+        for i, label in enumerate(groups)
+    ]
+
+
 def test_plot_dollar_ranges():
     from io import StringIO
     from xml.etree import ElementTree
