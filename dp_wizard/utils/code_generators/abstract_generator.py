@@ -264,6 +264,14 @@ are ignored because of errors, it will bias results.
             epsilon=self.analysis_plan.epsilon,
             max_rows=self.analysis_plan.max_rows,
         )
+        # CsvInfo used the whole file to type public keys. A sample of the
+        # first 100 rows can give the CSV side of the join a different type.
+        schema = self.analysis_plan.schema_columns
+        group_types = ", ".join(
+            f"{name!r}: pl.{schema[name]}"
+            for name in self.analysis_plan.get_groups_with_keys()
+            if name in schema
+        )
         margins_list = self._make_margins_list(
             bin_names=[f"{name}_bin" for name in bin_column_names],
             groups=self.analysis_plan.groups,
@@ -279,6 +287,7 @@ are ignored because of errors, it will bias results.
         return (
             DefaultsTemplate("stats_context", template_root)
             .fill_expressions(
+                GROUP_SCHEMA=f"{{{group_types}}}" if group_types else None,
                 MARGINS_LIST=margins_list,
                 EXTRA_COLUMNS=extra_columns,
                 WEIGHTS=self._make_weights_expression(),
