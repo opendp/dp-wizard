@@ -201,9 +201,94 @@ def test_urls_work(url):
     assert response.status_code == 200
 
 
+@pytest.mark.parametrize(
+    "analysis,values", [(mean, [-4, 6]), (median, [-8, -3]), (histogram, [1, 6])]
+)
+def test_grouped_plot_limits(analysis, values):
+    import matplotlib.pyplot as plt
+
+    from dp_wizard.utils.shared.plots import plot_bars
+
+    plan = next(
+        p for p in plans_all_combos if p.product == Product.STATISTICS and p.groups
+    )
+    generator = NotebookGenerator(plan, "")
+    output = analysis.make_output(generator, "income", "accuracy", "stats")
+    stats = pl.DataFrame({"region": ["A", "B"], "income": values})
+    exec(
+        output,
+        dict(
+            plot_bars=plot_bars,
+            stats=stats,
+            groups=list(plan.groups),
+            contributions=1,
+            accuracy=2,
+        ),
+    )
+    ax = plt.gca()
+    plt.close(ax.figure)
+    assert [bar.get_height() for bar in ax.patches] == values
+    low, high = ax.get_ylim()
+    if analysis == histogram:
+        assert low == 0  # A count's error bar can extend below zero.
+    else:
+        assert low <= min(values) and high >= max(0, max(values))
+
+
+@pytest.mark.parametrize(
+    "values,positions,heights",
+    [
+        ([float("inf"), 0.0, float("-inf"), -4.0], [1, 3], [0.0, -4.0]),
+        ([float("nan"), float("inf")], [], []),
+    ],
+)
+def test_plot_marks_nonfinite_estimates(values, positions, heights):
+    import matplotlib.pyplot as plt
+
+    from dp_wizard.utils.shared.plots import plot_bars
+
+    groups = list("ABCD"[: len(values)])
+    plot_bars(
+        pl.DataFrame({"group": groups, "mean": values}), "Means", allow_negative=True
+    )
+    ax = plt.gca()
+    plt.close(ax.figure)
+    assert [bar.get_height() for bar in ax.patches] == heights
+    assert [bar.get_center()[0] for bar in ax.patches] == pytest.approx(positions)
+    assert [tick.get_text() for tick in ax.get_xticklabels()] == [
+        label if i in positions else f"{label}\n(no finite estimate)"
+        for i, label in enumerate(groups)
+    ]
+
+
+def test_plot_dollar_ranges():
+    from io import StringIO
+    from xml.etree import ElementTree
+
+    import matplotlib.pyplot as plt
+
+    from dp_wizard.utils.shared.plots import plot_bars
+
+    title = "Income $0 to $30"
+    groups = ["$10 to $20", "$20 to $30"]
+    svg = StringIO()
+    with plt.rc_context({"svg.fonttype": "none"}):
+        plot_bars(pl.DataFrame({"group": groups, "count": [3, 5]}), title)
+        plt.savefig(svg, format="svg")
+        plt.close()
+
+    # The original labels survive in SVG comments even when rendered as math.
+    labels = {
+        node.text
+        for node in ElementTree.fromstring(svg.getvalue()).iterfind(".//{*}text")
+    }
+    assert {title, *groups} <= labels
+
+
 @pytest.mark.parametrize("plan", plans, ids=id_for_plan)
 def test_make_notebook(plan):
     notebook_py = NotebookGenerator(plan, "Note goes here!").make_py(reformat=True)
+    assert "# pragma: no cover" not in notebook_py
     print(number_lines(notebook_py))
     globals = {}
     exec(notebook_py, globals)
@@ -250,6 +335,7 @@ def test_make_script(plan):
     assert "# -" not in script
     assert "# +" not in script
     assert "tags=" not in script
+    assert "# pragma: no cover" not in script
 
     with NamedTemporaryFile(mode="w") as fp:
         fp.write(script)
