@@ -14,10 +14,10 @@ IMPORTS_BLOCK
 UTILS_BLOCK
 
 
-def get_synth_context_contributions(path):
+def get_synth_context_contributions(path, identifier=None):
     SYNTH_CONTEXT_BLOCK
     # CSV_COMMENT_BLOCK
-    return synth_context, contributions
+    return synth_context, limit
 
 
 if __name__ == "__main__":
@@ -27,8 +27,15 @@ if __name__ == "__main__":
     parser.add_argument(
         "--csv", required=True, help="Path to csv containing private data"
     )
+    parser.add_argument(
+        "--identifier",
+        help="Column with one unique, stable identifier per contributor. "
+        "Sample up to the configured row limit per identifier before synthesis. "
+        "Leave this unset if the input already satisfies the limit.",
+    )
     args = parser.parse_args()
-    synth_context, contributions = get_synth_context_contributions(path=args.csv)
+    identifier = args.identifier
+    synth_context, limit = get_synth_context_contributions(args.csv, identifier)
 
     SYNTH_QUERY_BLOCK
     import sys

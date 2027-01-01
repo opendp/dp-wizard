@@ -39,8 +39,16 @@ UTILS_BLOCK
 #
 # Next, we'll define our Context. This is where we set the privacy budget,
 # and the columns that will be part of the synthetic dataset.
+#
+# If a contributor can exceed the row limit, set `identifier` below to a column
+# with a stable ID unique to each contributor, e.g. `"student_id"` in the demo.
+# OpenDP will sample up to the limit per identifier before building the table.
+# The synthetic rows omit the identifier and do not preserve links between
+# assignments by the same student. Leave `None` only if the input already
+# satisfies the row limit.
 
 # + tags=["tutorial"]
+identifier = None
 SYNTH_CONTEXT_BLOCK
 # -
 

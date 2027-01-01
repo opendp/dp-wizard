@@ -74,6 +74,20 @@ visualizations will be made with the public data, but the release will
 be made with private data.
 ```
 
+### Limiting rows per contributor in synthetic data exports
+
+The demo has ten assignments per student. To use at most three, choose
+synthetic data, enter a limit of three and keep `student_id` out of the
+output columns. Under **Code**, download the script or unexecuted notebook.
+Run the script with `--csv ~/.dp-wizard/demo.csv --identifier student_id` or set
+`identifier = "student_id"` in the notebook before running it.
+
+Use a complete, stable ID that belongs to just one contributor. OpenDP samples
+up to the limit per ID before forming the contingency table. The synthetic
+rows do not retain the links between assignments. Without this option,
+including when you run the analysis in the app, the input must already
+satisfy the row limit.
+
 ## Contributions
 
 There are several ways to contribute. First, if you find DP Wizard useful, please [let us know](mailto:contact@opendp.org) and we'll spend more time on this project. If DP Wizard doesn't work for you, we also want to know that! Please [file an issue](https://github.com/opendp/dp-wizard/issues/new/choose) and we'll look into it.
