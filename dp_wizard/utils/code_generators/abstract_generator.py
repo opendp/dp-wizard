@@ -289,34 +289,39 @@ are ignored because of errors, it will bias results.
             )
         )
 
+    def _synth_columns(self):
+        return [*self.analysis_plan.analysis_columns, *self.analysis_plan.groups]
+
     def _make_partial_synth_context(self):
-        privacy_unit_block = make_privacy_unit_block(
-            contributions=self.analysis_plan.contributions,
-            contributions_entity=self.analysis_plan.contributions_entity,
-        )
         privacy_loss_block = make_privacy_loss_block(
             pure=True,
             epsilon=self.analysis_plan.epsilon,
             max_rows=self.analysis_plan.max_rows,
         )
-        return DefaultsTemplate("synth_context", template_root).fill_blocks(
-            PRIVACY_UNIT_BLOCK=privacy_unit_block,
-            PRIVACY_LOSS_BLOCK=privacy_loss_block,
+        return (
+            DefaultsTemplate("synth_context", template_root)
+            .fill_values(
+                CONTRIBUTIONS=self.analysis_plan.contributions,
+                OUTPUT_COLUMNS=self._synth_columns(),
+            )
+            .fill_expressions(
+                CONTRIBUTIONS_ENTITY=self.analysis_plan.contributions_entity
+            )
+            .fill_blocks(PRIVACY_LOSS_BLOCK=privacy_loss_block)
         )
 
     def _make_synth_query(self):
-        def template(synth_context, COLUMNS, CUTS, plot_bars, KEYS):
-            synth_query = (
-                synth_context.query()
-                .select(*COLUMNS)
-                .contingency_table(
-                    # Numeric columns will generally require cut points,
-                    # unless they contain only a few distinct values.
-                    cuts=CUTS,
-                    # If you know the possible values for particular columns,
-                    # supply them here for better results:
-                    keys=KEYS,
-                )
+        def template(synth_context, identifier, limit, COLUMNS, CUTS, plot_bars, KEYS):
+            rows = synth_context.query()
+            if identifier is not None:
+                rows = rows.truncate_per_group(limit)
+            synth_query = rows.select(*COLUMNS).contingency_table(
+                # Numeric columns will generally require cut points,
+                # unless they contain only a few distinct values.
+                cuts=CUTS,
+                # If you know the possible values for particular columns,
+                # supply them here for better results:
+                keys=KEYS,
             )
             contingency_table = synth_query.release()
 
@@ -383,8 +388,7 @@ are ignored because of errors, it will bias results.
         return (
             DefaultsTemplate(template)
             .fill_values(
-                COLUMNS=list(self.analysis_plan.analysis_columns.keys())
-                + list(self.analysis_plan.groups.keys()),
+                COLUMNS=self._synth_columns(),
                 CUTS=cuts,
                 KEYS=keys,
             )
