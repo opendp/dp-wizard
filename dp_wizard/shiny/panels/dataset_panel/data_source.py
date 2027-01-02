@@ -8,6 +8,12 @@ from dp_wizard.utils.code_generators import DefaultsTemplate
 
 
 def context_code_sample():  # pragma: no cover
+    """
+    The dataset panel shows this example before any groups are selected.
+
+    >>> "schema_overrides=None" in str(context_code_sample())
+    True
+    """
     return code_sample(
         "Context",
         DefaultsTemplate(
@@ -18,6 +24,7 @@ def context_code_sample():  # pragma: no cover
         )
         .fill_values(CSV_PATH="demo.csv")
         .fill_expressions(
+            GROUP_SCHEMA=None,
             MARGINS_LIST="margins",
             EXTRA_COLUMNS="extra_columns",
             WEIGHTS="weights",
