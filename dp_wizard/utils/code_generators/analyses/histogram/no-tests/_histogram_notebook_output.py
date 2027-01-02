@@ -1,4 +1,4 @@
-# CONFIDENCE_NOTE
+# Error bars use the level in CONFIDENCE_NAME.
 title = (
     f"DP counts for COLUMN_NAME, "
     f"assuming {contributions} contributions per individual"

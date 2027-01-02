@@ -8,5 +8,5 @@ group_names = GROUP_NAMES
 if group_names:
     print(f"(grouped by {'/'.join(group_names)})")
 
-print(CONFIDENCE_NOTE, ACCURACY_NAME)
+print(f"{CONFIDENCE_NAME * 100:.16g}% confidence interval", ACCURACY_NAME)
 print(HISTOGRAM_NAME)

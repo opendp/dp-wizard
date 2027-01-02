@@ -175,15 +175,8 @@ are ignored because of errors, it will bias results.
             for name, col in self.analysis_plan.analysis_columns.items()
         }
 
-    def _make_confidence_note(self):
-        return f"{int(confidence * 100)}% confidence interval"
-
     def _make_stats_queries(self):
-        to_return = [
-            self._make_python_cell(
-                f"confidence = {confidence} # {self._make_confidence_note()}"
-            )
-        ]
+        to_return = [self._make_python_cell(f"confidence = {confidence}")]
         for column_name in self.analysis_plan.analysis_columns.keys():
             to_return.append(self._make_query(column_name))
 

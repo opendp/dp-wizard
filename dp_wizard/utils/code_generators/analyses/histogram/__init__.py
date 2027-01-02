@@ -41,6 +41,9 @@ def make_query(code_gen, identifier, accuracy_name, stats_name):
 
         # + tags=["tutorial"]
         summary = QUERY_NAME.summarize(alpha=1 - confidence)
+        # Keep these together when rerunning the summary without a new release.
+        ACCURACY_NAME = summary["accuracy"].item()  # noqa: F841
+        CONFIDENCE_NAME = confidence  # noqa: F841
         summary
         # -
 
@@ -48,7 +51,6 @@ def make_query(code_gen, identifier, accuracy_name, stats_name):
         # Proceding to the DP release:
         # -
 
-        ACCURACY_NAME = summary["accuracy"].item()  # noqa: F841
         STATS_NAME = QUERY_NAME.release().collect()
         STATS_NAME  # type: ignore
 
@@ -69,6 +71,7 @@ def make_query(code_gen, identifier, accuracy_name, stats_name):
         )
         .fill_expressions(
             QUERY_NAME=f"{identifier}_query",
+            CONFIDENCE_NAME=f"{accuracy_name}_confidence",
             ACCURACY_NAME=accuracy_name,
             STATS_NAME=stats_name,
         )
@@ -86,7 +89,7 @@ def make_output(code_gen, column_name, accuracy_name, stats_name):
         .fill_expressions(
             ACCURACY_NAME=accuracy_name,
             HISTOGRAM_NAME=stats_name,
-            CONFIDENCE_NOTE=code_gen._make_confidence_note(),
+            CONFIDENCE_NAME=f"{accuracy_name}_confidence",
         )
         .finish()
     )
@@ -102,11 +105,9 @@ def make_plot_note():
 def make_report_kv(name, confidence, identifier):
     return (
         DefaultsTemplate("histogram_report_kv", root)
-        .fill_values(
-            NAME=name,
-            CONFIDENCE=confidence,
-        )
+        .fill_values(NAME=name)
         .fill_expressions(
+            CONFIDENCE=f"{identifier}_accuracy_confidence",
             IDENTIFIER_STATS=f"{identifier}_stats",
             IDENTIFIER_ACCURACY=f"{identifier}_accuracy",
         )

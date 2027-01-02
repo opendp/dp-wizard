@@ -59,11 +59,6 @@ class ScriptGenerator(AbstractGenerator):
             .finish()
         )
 
-    def _make_confidence_note(self):
-        # In the superclass, the string is unquoted so it can be
-        # used in comments: It needs to be wrapped here.
-        return repr(super()._make_confidence_note())
-
     def _make_extra_blocks(self):
         match self.analysis_plan.product:
             case Product.SYNTHETIC_DATA:

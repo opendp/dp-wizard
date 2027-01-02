@@ -833,7 +833,7 @@ budget, and set the weight for each query under that overall budget.</p>
 <div id="results" class="slide section level2">
 <h1>Results</h1>
 <p>Finally, we run the queries and plot the results.</p>
-<pre><code>&gt;&gt;&gt; confidence = 0.95  # 95% confidence interval
+<pre><code>&gt;&gt;&gt; confidence = 0.95
 </code></pre>
 <p>Query for grade:</p>
 <pre><code>&gt;&gt;&gt; groups = [&quot;grade_bin&quot;] + []
@@ -842,6 +842,7 @@ budget, and set the weight for each query under that overall budget.</p>
 ... )
 &gt;&gt;&gt; summary = grade_query.summarize(alpha=1 - confidence)
 &gt;&gt;&gt; grade_accuracy = summary[&quot;accuracy&quot;].item()
+&gt;&gt;&gt; grade_accuracy_confidence = confidence
 &gt;&gt;&gt; grade_stats = grade_query.release().collect()
 </code></pre>
 <p>If we try to run more queries at this point, it will error. Once the

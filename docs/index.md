@@ -582,7 +582,7 @@ Next, we'll define our Context. This is where we set the privacy budget, and set
 Finally, we run the queries and plot the results.
 
 ```
->>> confidence = 0.95  # 95% confidence interval
+>>> confidence = 0.95
 
 ```
 
@@ -595,6 +595,7 @@ Query for grade:
 ... )
 >>> summary = grade_query.summarize(alpha=1 - confidence)
 >>> grade_accuracy = summary["accuracy"].item()
+>>> grade_accuracy_confidence = confidence
 >>> grade_stats = grade_query.release().collect()
 
 ```
