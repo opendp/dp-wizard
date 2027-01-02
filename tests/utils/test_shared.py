@@ -1,6 +1,6 @@
 import polars as pl
 
-from dp_wizard.utils.shared.plots import df_to_columns
+from dp_wizard.utils.shared.plots import df_to_columns, get_group
 
 
 def test_two_column_df_to_columns():
@@ -56,3 +56,25 @@ def test_no_rows_df_to_columns():
         tuple(),
         tuple(),
     )
+
+
+def test_missing_group_and_literal_labels():
+    df = pl.DataFrame({"meal": [None, "None", r"\N"], "count": [11, 12, 13]})
+    assert dict(zip(*df_to_columns(df))) == {r"\N": 11, "None": 12, r"\\N": 13}
+
+
+def test_separator_inside_group_labels():
+    df = pl.DataFrame(
+        {
+            "region": ["A; B", "A", "A"],
+            "program": ["C", "B; C", r"B;\ C"],
+            "count": [11, 12, 13],
+        }
+    )
+    labels, values = df_to_columns(df)
+    assert dict(zip(labels, values)) == {
+        r"A;\ B; C": 11,
+        r"A; B;\ C": 12,
+        r"A; B;\\ C": 13,
+    }
+    assert [get_group(label) for label in labels] == [r"A;\ B", "A", "A"]

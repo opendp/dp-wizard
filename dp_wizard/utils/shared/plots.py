@@ -35,13 +35,22 @@ def get_group(merged):
     return delim.join(merged.split(delim)[:-1])
 
 
+def _format_key(key) -> str:
+    # Reports use the label as a dictionary key and plots as a bar position.
+    # Reserve \N for nulls and keep the separator between keys unambiguous.
+    if key is None:
+        return r"\N"
+    return str(key).replace("\\", "\\\\").replace(delim, r";\ ")
+
+
 def df_to_columns(df: DataFrame):
     """
     Transform a Dataframe into a format that is easier to plot,
     parsing the interval strings to sort them as numbers.
     """
     merged_key_rows = [
-        (delim.join(str(k) for k in keys), value) for (*keys, value) in df.rows()
+        (delim.join(_format_key(k) for k in keys), value)
+        for (*keys, value) in df.rows()
     ]
     sorted_rows = sorted(merged_key_rows, key=lambda row: get_interval_bottom(row[0]))
     transposed = tuple(zip(*sorted_rows))

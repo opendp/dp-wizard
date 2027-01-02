@@ -94,8 +94,8 @@ def make_output(code_gen, column_name, accuracy_name, stats_name):
 
 def make_plot_note():
     return (
-        "`None` values above may indicate strings "
-        "which could not be converted to numbers."
+        r"In chart labels, `\N` marks a missing value. `None` is literal text. "
+        "A value that could not be converted to a number goes in the missing bin."
     )
 
 
