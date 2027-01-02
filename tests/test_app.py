@@ -333,3 +333,39 @@ def test_local_app_downloads(
     expect(page.get_by_text(dataset_release_warning)).to_be_visible(
         visible=warning_expected
     )
+
+
+def test_synthetic_categories_must_be_finite(
+    page: Page, local_app: ShinyAppProc
+):  # pragma: no cover
+    page.goto(local_app.url)
+    page.locator("#max_rows").fill("500")
+    page.locator("#contributions").fill("1")
+    page.get_by_label("Choose Public Data").set_input_files(
+        {
+            "name": "grades.csv",
+            "mimeType": "text/csv",
+            "buffer": b"grade,year\n65,1.5\n91,2.5\n",
+        }
+    )
+    page.get_by_label("DP Synthetic Data").click()
+    page.get_by_role("button", name="Define Analysis").click()
+    page.locator(".selectize-input").first.click()
+    page.get_by_text(": grade").first.click()
+    page.locator(".selectize-input").nth(1).click()
+    page.locator(".selectize-dropdown:visible").get_by_text(": year").click()
+    page.get_by_label("Lower").fill("0")
+    page.get_by_label("Upper").fill("100")
+    keys = page.get_by_label("Known values for")
+    download = page.get_by_role("button", name="Download Results")
+    warning = page.get_by_text("Use finite numbers for the public categories in year")
+    expect(download).to_be_enabled()
+    for value in ("NaN", "Inf", "-Inf"):
+        keys.fill(f"1.5\n{value}\n2.5")
+        keys.press("Tab")
+        expect(warning).to_be_visible()
+        expect(download).to_be_disabled()
+        keys.fill("1.5\n2.5")
+        keys.press("Tab")
+        expect(warning).not_to_be_visible()
+        expect(download).to_be_enabled()

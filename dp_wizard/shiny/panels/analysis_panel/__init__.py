@@ -1,4 +1,4 @@
-from math import pow
+from math import isfinite, pow
 from pathlib import Path
 from typing import Iterable
 
@@ -189,6 +189,15 @@ def analysis_server(
     # (Again a dict, with ColumnName as the key.)
     group_keys = state.group_keys
 
+    @reactive.calc
+    def invalid_category_group():
+        if product() == Product.SYNTHETIC_DATA:
+            for name in group_column_names():
+                values = group_keys().get(name, [])
+                if any(isinstance(v, float) and not isfinite(v) for v in values):
+                    return name
+        return None
+
     @reactive.effect
     def set_is_analysis_defined():
         active_columns = weights().keys()
@@ -201,7 +210,10 @@ def analysis_server(
             if column in active_columns
         )
         is_analysis_defined.set(
-            is_dataset_selected() and at_least_one_active_column and no_errors
+            is_dataset_selected()
+            and at_least_one_active_column
+            and no_errors
+            and invalid_category_group() is None
         )
 
     @reactive.effect
@@ -516,6 +528,16 @@ def analysis_server(
             "go_to_results", "Download Results", disabled=not is_enabled
         )
 
+        if (name := invalid_category_group()) is not None:
+            return [
+                button,
+                ui.div(
+                    f"Use finite numbers for the public categories in {name}. "
+                    "Remove or replace NaN, Inf and -Inf.",
+                    class_="alert alert-warning",
+                    role="alert",
+                ),
+            ]
         if is_enabled:
             return button
         return [
