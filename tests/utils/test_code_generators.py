@@ -1,5 +1,6 @@
 import re
 import subprocess
+import sys
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
@@ -327,6 +328,81 @@ def test_pums():
     print(number_lines(notebook_py))
     globals = {}
     exec(notebook_py, globals)
+
+
+@pytest.mark.parametrize("with_numeric", [False, True])
+def test_synth_script_preserves_column_types(
+    tmp_path, with_numeric, monkeypatch, capsys
+):
+    import matplotlib.pyplot as plt
+
+    csv_path = tmp_path / "categories.csv"
+    csv_path.write_text(
+        "region,status,hours,credits\n"
+        + "101,open,1,1\n" * 100
+        + "other,closed,1.5,0.5\n" * 20
+    )
+    groups: dict[ColumnName, list[str | float]] = {
+        ColumnName("region"): ["101", "other"],
+        ColumnName("status"): ["open", "closed"],
+    }
+    columns = {}
+    if with_numeric:
+        groups[ColumnName("credits")] = [1.0, 0.5]
+        columns[ColumnName("hours")] = [AnalysisPlanColumn(histogram.name, 0, 2, 2, 1)]
+    plan = AnalysisPlan(
+        product=Product.SYNTHETIC_DATA,
+        path=str(csv_path),
+        contributions=1,
+        contributions_entity="Individual",
+        epsilon=1.0,
+        max_rows=200,
+        groups=groups,
+        analysis_columns=columns,
+        schema_columns=CsvInfo(csv_path).get_schema(),
+    )
+    monkeypatch.setattr(sys, "argv", ["synthesize.py", "--csv", str(csv_path)])
+    namespace: dict = {"__name__": "__main__"}
+    exec(ScriptGenerator(plan, plan.get_note()).make_py(), namespace)
+    plt.close("all")
+    expected = "hours,region,status,credits" if with_numeric else "region,status"
+    assert capsys.readouterr().out.splitlines()[0] == expected
+    if with_numeric:
+        table = namespace["contingency_table"]
+        assert table.cuts["hours"].dtype == pl.Float64
+        assert table.keys["credits"].to_list() == [1.0, 0.5, None]
+
+
+@pytest.mark.parametrize("generator", [ScriptGenerator, NotebookGenerator])
+def test_synth_after_missing_sample(tmp_path, monkeypatch, generator):
+    import matplotlib.pyplot as plt
+
+    path = tmp_path / "classes.csv"
+    path.write_text("grade,year,enrolled\n" + ",,\n" * 100 + "75,2,true\n" * 100)
+    plan = AnalysisPlan(
+        product=Product.SYNTHETIC_DATA,
+        path=str(path),
+        contributions=1,
+        contributions_entity="Student",
+        epsilon=1.0,
+        max_rows=200,
+        groups={ColumnName("year"): [1, 2], ColumnName("enrolled"): [True]},
+        analysis_columns={
+            ColumnName("grade"): [AnalysisPlanColumn(histogram.name, 0, 100, 5, 1)]
+        },
+        schema_columns=CsvInfo(path).get_schema(),
+    )
+    monkeypatch.setattr(sys, "argv", ["synthesize.py", "--csv", str(path)])
+    monkeypatch.setattr(
+        "dp_wizard.utils.code_generators.notebook_generator.config_root", tmp_path
+    )
+    namespace: dict = {"__name__": "__main__"}
+    exec(generator(plan, "").make_py(), namespace)
+    plt.close("all")
+    table = namespace["contingency_table"]
+    assert table.cuts["grade"].dtype == pl.Int64
+    assert table.keys["year"].to_list() == [1, 2, None]
+    assert table.keys["enrolled"].to_list() == [True, None]
 
 
 @pytest.mark.parametrize("plan", plans, ids=id_for_plan)

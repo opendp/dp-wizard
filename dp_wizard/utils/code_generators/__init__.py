@@ -111,8 +111,15 @@ class AnalysisPlan:
         def md_list(names) -> str:
             return ", ".join(f"`{name}`" for name in names)
 
-        columns_md = md_list(self.analysis_columns.keys()) or "TBD"
         groups_md = md_list(self.groups)
+        if (
+            self.product == Product.SYNTHETIC_DATA
+            and not self.analysis_columns
+            and groups_md
+        ):
+            return f"{self.product} for {groups_md}"
+
+        columns_md = md_list(self.analysis_columns) or "TBD"
         grouped_by = f" grouped by {groups_md}" if groups_md else ""
         return f"{self.product} for {columns_md}{grouped_by}"
 

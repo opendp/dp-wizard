@@ -43,6 +43,7 @@ def analysis_summary(state: AppState):  # pragma: no cover
         ", ".join(
             f"{statistic_name} of {column}"
             for column, statistic_name in state.statistic_names().items()
+            if column in state.weights()
         )
         or "None"
     )
