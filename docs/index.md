@@ -572,13 +572,7 @@ Next, we'll define our Context. This is where we set the privacy budget, and set
 ...     split_by_weights=[  # With only one query, the entire budget is allocated to that query:
 ...         1,  # grade
 ...     ],
-...     margins=[  # "max_partition_length" should be a loose upper bound,
-...         # for example, the size of the total population being sampled.
-...         # https://docs.opendp.org/en/v0.14.2/api/python/opendp.extras.polars.html#opendp.extras.polars.Margin.max_partition_length
-...         #
-...         # In production, "max_groups" should be set by considering
-...         # the number of possible values for each grouping column,
-...         # and taking their product.
+...     margins=[
 ...         dp.polars.Margin(
 ...             by=list({}.keys()),
 ...             max_length=100000,
