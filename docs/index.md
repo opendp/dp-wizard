@@ -504,7 +504,10 @@ Then define some utility functions to handle dataframes and plot results:
 ...     lower_bound: float, upper_bound: float, bin_count: int
 ... ) -> list[float]:
 ...     bin_width = (upper_bound - lower_bound) / bin_count
-...     return sorted({round_2(lower_bound + i * bin_width) for i in range(bin_count + 1)})
+...     points = (lower_bound + i * bin_width for i in range(bin_count + 1))
+...     if float(lower_bound).is_integer() and bin_width.is_integer():
+...         return sorted(set(points))
+...     return sorted({round_2(point) for point in points})
 
 ```
 
