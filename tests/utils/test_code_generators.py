@@ -333,3 +333,29 @@ def test_pums():
 def test_analysis_plan_yaml(plan):
     # TODO: Support round trips.
     plan.serialize()
+
+
+def test_synthetic_categories_are_unique_per_column(tmp_path, monkeypatch):
+    path = tmp_path / "grades.csv"
+    path.write_text("grade,site,year\n" + "65,north,1\n91,south,2\n" * 100)
+    groups = {"site": ["south", "north", "south"], "year": [1, 1, 2]}
+    plan = AnalysisPlan(
+        product=Product.SYNTHETIC_DATA,
+        groups=groups,
+        analysis_columns={"grade": [AnalysisPlanColumn(histogram.name, 0, 100, 4, 1)]},
+        schema_columns=CsvInfo(path).get_schema(),
+        contributions=1,
+        contributions_entity="Student",
+        path=str(path),
+        epsilon=1,
+        max_rows=200,
+    )
+    monkeypatch.setattr(
+        "dp_wizard.utils.code_generators.notebook_generator.config_root", tmp_path
+    )
+    namespace = {}
+    exec(NotebookGenerator(plan, "").make_py(), namespace)
+    keys = namespace["contingency_table"].keys
+    assert keys["site"].to_list() == ["south", "north", None]
+    assert keys["year"].to_list() == [1, 2, None]
+    assert plan.groups == {"site": ["south", "north", "south"], "year": [1, 1, 2]}
