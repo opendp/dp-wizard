@@ -1,5 +1,6 @@
+column_name = COLUMN_NAME
 print(
-    f"DP means for COLUMN_NAME "
+    f"DP means for {column_name} "
     f"assuming {contributions} contributions per individual"
 )
 

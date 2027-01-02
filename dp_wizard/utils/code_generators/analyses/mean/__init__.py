@@ -71,10 +71,8 @@ def make_query(code_gen, identifier, accuracy_name, stats_name):
 def make_output(code_gen, column_name, accuracy_name, stats_name):
     return (
         DefaultsTemplate(f"mean_{code_gen._get_notebook_or_script()}_output", root)
-        .fill_expressions(
-            COLUMN_NAME=column_name,
-            STATS_NAME=stats_name,
-        )
+        .fill_values(COLUMN_NAME=column_name)
+        .fill_expressions(STATS_NAME=stats_name)
         .finish()
     )
 
@@ -96,8 +94,11 @@ def make_report_kv(name, confidence, identifier):
     )
 
 
-def make_column_config_block(column_name, lower_bound, upper_bound, bin_count):
-    identifier = ColumnIdentifier(column_name)
+def make_column_config_block(
+    column_name, lower_bound, upper_bound, bin_count, identifier=None
+):
+    if identifier is None:
+        identifier = ColumnIdentifier(column_name)
     return (
         DefaultsTemplate("mean_expr", root)
         .fill_expressions(

@@ -55,12 +55,14 @@ def make_accuracy_histogram(
     │ (8, 10] ┆ ... │
     └─────────┴─────┘
     """
+    from dp_wizard.utils.csv_helper import literal_column_selector
+
     cut_points = make_cut_points(lower_bound, upper_bound, bin_count)
     stats_context = dp.Context.compositor(
         data=lf.with_columns(
             # The cut() method returns a Polars categorical type.
             # Cast to string to get the human-readable label.
-            pl.col(column_name)
+            pl.col(literal_column_selector(column_name))
             .cut(cut_points)
             .alias("bin")
             .cast(pl.String),

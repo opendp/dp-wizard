@@ -1,9 +1,12 @@
 from abc import ABC, abstractmethod
+from dataclasses import replace
+from functools import cached_property
 from math import gcd
 from typing import Iterable
+from unicodedata import normalize
 
 from dp_wizard import get_template_root, opendp_version, package_root
-from dp_wizard.types import ColumnIdentifier, Product
+from dp_wizard.types import ColumnIdentifier, ColumnName, Product
 from dp_wizard.utils.code_generators import (
     AnalysisPlan,
     DefaultsTemplate,
@@ -11,6 +14,7 @@ from dp_wizard.utils.code_generators import (
     make_privacy_loss_block,
     make_privacy_unit_block,
 )
+from dp_wizard.utils.csv_helper import literal_column_selector
 from dp_wizard.utils.dp_helper import confidence
 from dp_wizard.utils.shared.bins import make_cut_points
 
@@ -163,10 +167,73 @@ are ignored because of errors, it will bias results.
     @abstractmethod
     def _make_columns(self) -> str: ...  # pragma: no cover
 
+    @cached_property
+    def _identifiers(self) -> dict[str, ColumnIdentifier]:
+        # Distinct CSV headers can produce the same Python variable. Allocate
+        # a stem and its bin name together so switching statistics stays safe.
+        plan = self.analysis_plan
+        headers = plan.schema_columns.keys() | plan.groups.keys()
+        # A histogram named "Make" would overwrite the make_cut_points helper.
+        used = {"make"}
+        identifiers = {}
+        for name in plan.analysis_columns:
+            base = ColumnIdentifier(normalize("NFKC", name))
+            candidate = base
+            suffix = 2
+            while (
+                candidate in used
+                or f"{candidate}_bin" in headers
+                or f"{candidate}_bin" in used
+            ):
+                candidate = ColumnIdentifier(f"{base}_{suffix}")
+                suffix += 1
+            identifiers[name] = candidate
+            used.update((candidate, f"{candidate}_bin"))
+        return identifiers
+
+    @property
+    def _group_sources(self) -> dict[ColumnName, ColumnName]:
+        # A grouping key must be a single column in the margin, query and
+        # public-key join. Resolve selectors before creating the context.
+        plan = self.analysis_plan
+        sources = {}
+        for i, name in enumerate(plan.groups):
+            if literal_column_selector(name) == name:
+                continue
+            source = f"_group_{i}"
+            while source in plan.schema_columns or source in plan.groups:
+                source += "_"
+            sources[name] = ColumnName(source)
+        return sources
+
+    def _query_plan(self) -> AnalysisPlan:
+        sources = self._group_sources
+        plan = self.analysis_plan
+        if not sources:
+            return plan
+        groups = {sources.get(name, name): keys for name, keys in plan.groups.items()}
+        return replace(plan, groups=groups)
+
+    def _summary_source(self, name: ColumnName) -> str:
+        # OpenDP needs a named column for a mean or median, not a Polars
+        # selector. Histograms already resolve selectors when creating bins.
+        from dp_wizard.utils.code_generators.analyses import histogram
+
+        plan = self.analysis_plan
+        if plan.analysis_columns[name][0].statistic_name == histogram.name or (
+            literal_column_selector(name) == name and name not in plan.groups
+        ):
+            return name
+        source = f"{self._identifiers[name]}_source"
+        while source in plan.schema_columns or source in plan.groups:
+            source += "_"
+        return source
+
     def _make_column_config_dict(self):
         return {
             name: make_column_config_block(
-                name=name,
+                name=self._summary_source(name),
+                identifier=self._identifiers[name],
                 statistic_name=col[0].statistic_name,
                 lower_bound=col[0].lower_bound,
                 upper_bound=col[0].upper_bound,
@@ -191,7 +258,7 @@ are ignored because of errors, it will bias results.
 
     def _make_query(self, column_name):
         plan = self.analysis_plan.analysis_columns[column_name]
-        identifier = ColumnIdentifier(column_name)
+        identifier = self._identifiers[column_name]
         accuracy_name = f"{identifier}_accuracy"
         stats_name = f"{identifier}_stats"
 
@@ -199,11 +266,29 @@ are ignored because of errors, it will bias results.
 
         statistic = get_statistic_by_name(plan[0].statistic_name)
         query = statistic.make_query(
-            code_gen=self,
+            code_gen=type(self)(self._query_plan(), self.note),
             identifier=identifier,
             accuracy_name=accuracy_name,
             stats_name=stats_name,
         )
+        # Restore original headers only after collection. Restoring "*"
+        # earlier would expand it again during grouped imputation.
+        rename: dict[str, str] = {
+            source: name for name, source in self._group_sources.items()
+        }
+        if rename:
+            query += f"\ngroups = [{rename!r}.get(key, key) for key in groups]"
+        source = self._summary_source(column_name)
+        if source != column_name:
+            # The same numeric column can be a key and a measure.
+            label = column_name
+            if label in self.analysis_plan.groups:
+                label = f"{column_name} ({statistic.name.lower()})"
+                while label in self.analysis_plan.groups:
+                    label += "_"
+            rename[source] = label
+        if rename:
+            query += f"\n{stats_name} = {stats_name}.rename({rename!r})\n{stats_name}"
         output = statistic.make_output(
             code_gen=self,
             column_name=column_name,
@@ -247,7 +332,7 @@ are ignored because of errors, it will bias results.
         )
 
         bin_column_names = [
-            ColumnIdentifier(name)
+            self._identifiers[name]
             for name, plan in self.analysis_plan.analysis_columns.items()
             if has_bins(get_statistic_by_name(plan[0].statistic_name))
         ]
@@ -266,21 +351,24 @@ are ignored because of errors, it will bias results.
         )
         margins_list = self._make_margins_list(
             bin_names=[f"{name}_bin" for name in bin_column_names],
-            groups=self.analysis_plan.groups,
+            groups=self._query_plan().groups,
             max_rows=self.analysis_plan.max_rows,
         )
-        extra_columns = ", ".join(
-            [
-                f"{ColumnIdentifier(name)}_bin_expr"
-                for name, plan in self.analysis_plan.analysis_columns.items()
-                if has_bins(get_statistic_by_name(plan[0].statistic_name))
-            ]
-        )
+        extra_columns = [f"{name}_bin_expr" for name in bin_column_names]
+        sources = [
+            (name, self._summary_source(name))
+            for name in self.analysis_plan.analysis_columns
+        ]
+        sources.extend(self._group_sources.items())
+        for name, source in sources:
+            if source != name:
+                selector = literal_column_selector(name)
+                extra_columns.append(f"pl.col({selector!r}).alias({source!r})")
         return (
             DefaultsTemplate("stats_context", template_root)
             .fill_expressions(
                 MARGINS_LIST=margins_list,
-                EXTRA_COLUMNS=extra_columns,
+                EXTRA_COLUMNS=", ".join(extra_columns),
                 WEIGHTS=self._make_weights_expression(),
             )
             .fill_blocks(
@@ -288,6 +376,22 @@ are ignored because of errors, it will bias results.
                 PRIVACY_LOSS_BLOCK=privacy_loss_block,
             )
         )
+
+    @property
+    def _synth_sources(self) -> dict[ColumnName, ColumnName]:
+        # OpenDP reserves "len" for counts. Polars also treats "*" and
+        # names like "^income$" as selectors in the synthetic query.
+        plan = self.analysis_plan
+        selected = plan.analysis_columns.keys() | plan.groups.keys()
+        sources = {}
+        for name in sorted(selected):
+            if name != "len" and literal_column_selector(name) == name:
+                continue
+            source = f"{name}_"
+            while source in selected or source in plan.schema_columns:
+                source += "_"
+            sources[name] = ColumnName(source)
+        return sources
 
     def _make_partial_synth_context(self):
         privacy_unit_block = make_privacy_unit_block(
@@ -299,9 +403,14 @@ are ignored because of errors, it will bias results.
             epsilon=self.analysis_plan.epsilon,
             max_rows=self.analysis_plan.max_rows,
         )
-        return DefaultsTemplate("synth_context", template_root).fill_blocks(
-            PRIVACY_UNIT_BLOCK=privacy_unit_block,
-            PRIVACY_LOSS_BLOCK=privacy_loss_block,
+        sources = self._synth_sources
+        return (
+            DefaultsTemplate("synth_context", template_root)
+            .fill_attributes(RENAME=f"rename({sources!r})" if sources else None)
+            .fill_blocks(
+                PRIVACY_UNIT_BLOCK=privacy_unit_block,
+                PRIVACY_LOSS_BLOCK=privacy_loss_block,
+            )
         )
 
     def _make_synth_query(self):
@@ -332,7 +441,9 @@ are ignored because of errors, it will bias results.
             possible_rows = prod([len(v) for v in contingency_table.keys.values()])
             max_rows = 100_000
             if possible_rows < max_rows:
-                contingency_table_melted = contingency_table.project_melted(COLUMNS)
+                contingency_table_melted = contingency_table.project_melted(
+                    COLUMNS
+                ).RESTORE_COUNTS
                 if possible_rows < 200:
                     plot_bars(contingency_table_melted, title="Contingency Table")
             else:
@@ -354,7 +465,7 @@ are ignored because of errors, it will bias results.
 
             with warnings.catch_warnings():
                 warnings.simplefilter(action="ignore", category=FutureWarning)
-                synthetic_data = contingency_table.synthesize()
+                synthetic_data = contingency_table.synthesize().RESTORE_COLUMNS
             synthetic_data  # pyright: ignore[reportUnusedExpression]
             # -
 
@@ -379,12 +490,23 @@ are ignored because of errors, it will bias results.
             )
             for (k, v) in self.analysis_plan.analysis_columns.items()
         }
-        keys = self.analysis_plan.groups
+        sources = self._synth_sources
+        cuts = {sources.get(k, k): v for k, v in cuts.items()}
+        keys = {sources.get(k, k): v for k, v in self.analysis_plan.groups.items()}
+        restore = {source: name for name, source in sources.items()}
+        # Only "len" needs a swap: the melted table also has a count column.
+        melted = restore.copy()
+        count = ColumnName("len")
+        if count in sources:
+            melted[count] = sources[count]
         return (
             DefaultsTemplate(template)
+            .fill_attributes(
+                RESTORE_COUNTS=f"rename({melted!r})" if sources else None,
+                RESTORE_COLUMNS=f"rename({restore!r})" if sources else None,
+            )
             .fill_values(
-                COLUMNS=list(self.analysis_plan.analysis_columns.keys())
-                + list(self.analysis_plan.groups.keys()),
+                COLUMNS=list(cuts) + list(keys),
                 CUTS=cuts,
                 KEYS=keys,
             )

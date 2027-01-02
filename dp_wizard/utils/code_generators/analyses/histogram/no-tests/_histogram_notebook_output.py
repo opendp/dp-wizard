@@ -1,7 +1,8 @@
 # CONFIDENCE_NOTE
 title = (
-    f"DP counts for COLUMN_NAME, "
-    f"assuming {contributions} contributions per individual"
+    "DP counts for "
+    + COLUMN_NAME
+    + f", assuming {contributions} contributions per individual"
 )
 
 group_names = GROUP_NAMES

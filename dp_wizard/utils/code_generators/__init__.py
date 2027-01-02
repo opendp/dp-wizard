@@ -293,11 +293,13 @@ def make_column_config_block(
     lower_bound: float,
     upper_bound: float,
     bin_count: int,
+    identifier: Optional[str] = None,
 ):
     from dp_wizard.utils.code_generators.analyses import get_statistic_by_name
 
     return get_statistic_by_name(statistic_name).make_column_config_block(
         column_name=name,
+        identifier=identifier,
         lower_bound=lower_bound,
         upper_bound=upper_bound,
         bin_count=bin_count,

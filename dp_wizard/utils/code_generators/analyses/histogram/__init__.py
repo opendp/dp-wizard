@@ -3,6 +3,7 @@ from dp_wizard.utils.code_generators.abstract_generator import (
     DefaultsTemplate,
     get_template_root,
 )
+from dp_wizard.utils.csv_helper import literal_column_selector
 
 name = StatisticName("Histogram")
 blurb_md = """
@@ -24,12 +25,17 @@ root = get_template_root(__file__)
 def make_query(code_gen, identifier, accuracy_name, stats_name):
     import polars as pl
 
-    def template(BIN_NAME, GROUP_NAMES, stats_context, confidence):
+    # A grouping column can itself be named "count".
+    count_name = "count"
+    while count_name in code_gen.analysis_plan.groups:
+        count_name += "_"
+
+    def template(BIN_NAME, GROUP_NAMES, COUNT_NAME, stats_context, confidence):
         groups = [BIN_NAME] + GROUP_NAMES
         QUERY_NAME = (
             stats_context.query()
             .group_by(groups)
-            .agg(pl.len().dp.noise().alias("count"))  # type: ignore
+            .agg(pl.len().dp.noise().alias(COUNT_NAME))  # type: ignore
             .WITH_KEYS
         )
 
@@ -72,6 +78,7 @@ def make_query(code_gen, identifier, accuracy_name, stats_name):
             ACCURACY_NAME=accuracy_name,
             STATS_NAME=stats_name,
         )
+        .fill_values(COUNT_NAME=count_name)
         .finish()
     )
 
@@ -114,8 +121,11 @@ def make_report_kv(name, confidence, identifier):
     )
 
 
-def make_column_config_block(column_name, lower_bound, upper_bound, bin_count):
-    identifier = ColumnIdentifier(column_name)
+def make_column_config_block(
+    column_name, lower_bound, upper_bound, bin_count, identifier=None
+):
+    if identifier is None:
+        identifier = ColumnIdentifier(column_name)
     return (
         DefaultsTemplate("histogram_expr", root)
         .fill_expressions(
@@ -127,6 +137,7 @@ def make_column_config_block(column_name, lower_bound, upper_bound, bin_count):
             UPPER_BOUND=upper_bound,
             BIN_COUNT=bin_count,
             COLUMN_NAME=column_name,
+            COLUMN_SELECTOR=literal_column_selector(column_name),
             BIN_COLUMN_NAME=f"{identifier}_bin",
         )
         .finish()
