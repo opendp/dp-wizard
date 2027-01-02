@@ -305,18 +305,26 @@ are ignored because of errors, it will bias results.
         )
 
     def _make_synth_query(self):
-        def template(synth_context, COLUMNS, CUTS, plot_bars, KEYS):
-            synth_query = (
-                synth_context.query()
-                .select(*COLUMNS)
-                .contingency_table(
-                    # Numeric columns will generally require cut points,
-                    # unless they contain only a few distinct values.
-                    cuts=CUTS,
-                    # If you know the possible values for particular columns,
-                    # supply them here for better results:
-                    keys=KEYS,
-                )
+        def template(synth_context, COLUMNS, BINS, plot_bars, KEYS):
+            from math import floor
+
+            query = synth_context.query().select(*COLUMNS)
+            schema = query.collect_schema()
+            cuts = {}
+            for name, (lower, upper, bins) in BINS.items():
+                points = make_cut_points(lower, upper, bins)
+                if schema[name].is_integer():
+                    # OpenDP needs integer cuts here. For right-closed intervals,
+                    # x <= -1.5 means x <= -2 for integer x.
+                    cuts[name] = sorted({floor(x) for x in points})
+                else:
+                    cuts[name] = points
+
+            synth_query = query.contingency_table(
+                cuts=cuts,
+                # If you know the possible values for particular columns,
+                # supply them here for better results:
+                keys=KEYS,
             )
             contingency_table = synth_query.release()
 
@@ -358,26 +366,10 @@ are ignored because of errors, it will bias results.
             synthetic_data  # pyright: ignore[reportUnusedExpression]
             # -
 
-        # The make_cut_points() call could be moved into generated code,
-        # but that would require more complex templating,
-        # and more reliance on helper functions.
-        cuts = {
-            k: sorted(
-                {
-                    # TODO: Error if float cut points are used with integer data.
-                    # Is an upstream fix possible?
-                    # (Sort the set because we might get int collisions,
-                    # and repeated cut points are also an error.)
-                    int(x)
-                    for x in make_cut_points(
-                        lower_bound=int(v[0].lower_bound),
-                        upper_bound=int(v[0].upper_bound),
-                        # bin_count is not set for mean: default to 10.
-                        bin_count=v[0].bin_count or 10,
-                    )
-                }
-            )
-            for (k, v) in self.analysis_plan.analysis_columns.items()
+        # Mean plans have no bin count, so default to ten.
+        bins = {
+            name: (plan[0].lower_bound, plan[0].upper_bound, plan[0].bin_count or 10)
+            for name, plan in self.analysis_plan.analysis_columns.items()
         }
         keys = self.analysis_plan.groups
         return (
@@ -385,7 +377,7 @@ are ignored because of errors, it will bias results.
             .fill_values(
                 COLUMNS=list(self.analysis_plan.analysis_columns.keys())
                 + list(self.analysis_plan.groups.keys()),
-                CUTS=cuts,
+                BINS=bins,
                 KEYS=keys,
             )
             .finish()
