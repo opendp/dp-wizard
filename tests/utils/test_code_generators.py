@@ -177,6 +177,124 @@ plans_all_combos = [
 ]
 
 
+@pytest.mark.parametrize("statistic", [mean, median], ids=["mean", "median"])
+@pytest.mark.parametrize(
+    ("groups", "expected_methods"),
+    [
+        ({}, ["select", "query"]),
+        ({"1A": []}, ["agg", "group_by", "query"]),
+        ({"1A": ["expected", "values"]}, ["with_keys", "agg", "group_by", "query"]),
+    ],
+    ids=["ungrouped", "inferred-groups", "public-keys"],
+)
+def test_mean_and_median_queries_use_only_the_requested_grouping(
+    statistic, groups, expected_methods
+):
+    import ast
+
+    statistic_column = mean_plan_column if statistic is mean else median_plan_column
+    plan = AnalysisPlan(
+        product=Product.STATISTICS,
+        groups=groups,
+        analysis_columns={ColumnName("2B"): [statistic_column]},
+        schema_columns={ColumnName("2B"): pl.Float32()},
+        contributions=1,
+        contributions_entity="Family",
+        path=abc_path,
+        epsilon=1,
+        max_rows=100_000,
+    )
+    block = statistic.make_query(
+        NotebookGenerator(plan, "Note goes here!"), "values", "accuracy", "stats"
+    )
+    assignments = {
+        target.id: node.value
+        for node in ast.parse(block).body
+        if isinstance(node, ast.Assign)
+        for target in node.targets
+        if isinstance(target, ast.Name)
+    }
+    assert ast.literal_eval(assignments["groups"]) == list(groups)
+    query = assignments["values_query"]
+    methods = []
+    while isinstance(query, ast.Call) and isinstance(query.func, ast.Attribute):
+        methods.append(query.func.attr)
+        query = query.func.value
+    assert methods == expected_methods
+
+
+@pytest.mark.parametrize(
+    ("groups", "value", "statistic"),
+    [
+        ({"len": [], "len_": []}, "score", mean_plan_column),
+        ({"site": ["one"]}, "len", median_plan_column),
+    ],
+)
+def test_grouped_count_preserves_csv_headers(
+    tmp_path, monkeypatch, groups, value, statistic
+):
+    import sys
+
+    data = pl.DataFrame({**{key: ["one"] for key in groups}, value: [10.0]})
+    path = tmp_path / "data.csv"
+    data.write_csv(path)
+    plan = AnalysisPlan(
+        product=Product.STATISTICS,
+        path=str(path),
+        groups=groups,
+        analysis_columns={value: [statistic]},
+        schema_columns=data.schema,
+        contributions=1,
+        contributions_entity="person",
+        epsilon=1,
+        max_rows=100,
+    )
+    monkeypatch.setattr(sys, "argv", ["analysis.py", "--csv", str(path)])
+    namespace = {"__name__": "__main__"}
+    exec(ScriptGenerator(plan, "").make_py(), namespace)
+    columns = namespace[f"{value}_stats"].columns
+    assert columns[:-2] == list(groups)
+    assert columns[-1] == value
+    assert columns[-2] not in [*groups, value]
+
+
+@pytest.mark.parametrize(
+    "statistic", [mean_plan_column, median_plan_column], ids=["mean", "median"]
+)
+def test_grouped_statistics_emit_each_public_group_once(
+    tmp_path, monkeypatch, statistic
+):
+    import sys
+
+    data = pl.DataFrame({"year": ["first"], "site": ["east"], "score": [10.0]})
+    path = tmp_path / "data.csv"
+    data.write_csv(path)
+    plan = AnalysisPlan(
+        product=Product.STATISTICS,
+        path=str(path),
+        groups={
+            "year": ["first", "first", "senior", "senior", "senior"],
+            "site": ["east", "west", "east", "west", "east"],
+        },
+        analysis_columns={"score": [statistic]},
+        schema_columns=data.schema,
+        contributions=1,
+        contributions_entity="person",
+        epsilon=1,
+        max_rows=100,
+    )
+    monkeypatch.setattr(sys, "argv", ["analysis.py", "--csv", str(path)])
+    namespace = {"__name__": "__main__"}
+    exec(ScriptGenerator(plan, "").make_py(), namespace)
+    groups = namespace["score_stats"].select("year", "site")
+    assert sorted(groups.rows()) == [
+        ("first", "east"),
+        ("first", "west"),
+        ("senior", "east"),
+        ("senior", "west"),
+    ]
+
+
 # The matrix is very redundant! A subsample is sufficient,
 # but make sure it's relatively prime so we have coverage.
 mod = 7

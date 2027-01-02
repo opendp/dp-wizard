@@ -287,6 +287,38 @@ other projects:
     )
 
 
+def make_mean_or_median_query(analysis_plan: AnalysisPlan, expr_name: str) -> str:
+    group_names = list(analysis_plan.groups)
+    if not group_names:
+        return f"stats_context.query().select({expr_name})"
+
+    # dp.len() defaults to "len", which can also be a CSV header.
+    count_name = "len"
+    while count_name in group_names or count_name in analysis_plan.analysis_columns:
+        count_name += "_"
+    count = "dp.len()" if count_name == "len" else f"dp.len().alias({count_name!r})"
+
+    return (
+        DefaultsTemplate(
+            "stats_context.query().group_by(GROUP_NAMES).agg(COUNT, EXPR).WITH_KEYS"
+        )
+        .fill_values(GROUP_NAMES=group_names)
+        .fill_expressions(COUNT=count, EXPR=expr_name)
+        .fill_attributes(
+            WITH_KEYS=(
+                DefaultsTemplate(
+                    "with_keys(pl.LazyFrame(GROUPING_KEYS).unique(maintain_order=True))"
+                )
+                .fill_values(GROUPING_KEYS=group_keys)
+                .finish()
+                if (group_keys := analysis_plan.get_groups_with_keys())
+                else None
+            )
+        )
+        .finish()
+    )
+
+
 def make_column_config_block(
     name: str,
     statistic_name: StatisticName,
