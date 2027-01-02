@@ -1,6 +1,7 @@
 import csv
 
 import polars as pl
+import pytest
 
 from dp_wizard.types import Product
 from dp_wizard.utils.code_generators import (
@@ -10,6 +11,7 @@ from dp_wizard.utils.code_generators import (
     notebook_generator,
 )
 from dp_wizard.utils.code_generators.analyses import histogram, mean, median
+from dp_wizard.utils.shared.plots import df_to_columns
 
 
 def test_stats_report_column_separator(tmp_path):
@@ -62,3 +64,24 @@ def test_histogram_last_does_not_group_scalar_results(tmp_path, monkeypatch):
     report = namespace["flat_report"]
     assert report["income: mean"] == namespace["income_stats"].item()
     assert report["hours: median"] == namespace["hours_stats"].item()
+
+
+@pytest.mark.parametrize("stat", [mean, median])
+def test_no_released_groups_are_distinct_from_zero(tmp_path, stat):
+    path = tmp_path / "report.csv"
+    output = stat.make_report_kv("score", 0.95, "score")
+    report = (
+        DefaultsTemplate("stats_reports", notebook_generator.root)
+        .fill_expressions(OUTPUTS="{" + output + "}")
+        .fill_values(CSV_REPORT_PATH=str(path))
+        .finish()
+    )
+    released = pl.DataFrame({"site": ["A"], "len": [30], "score": [0.0]})
+    key = f"score: {stat.name.lower()}"
+    for frame, expected in [
+        (released.clear(), [key, ""]),
+        (released, [f"{key}: A; 30", "0.0"]),
+    ]:
+        exec(report, {"score_stats": frame, "df_to_columns": df_to_columns})
+        with path.open(newline="") as handle:
+            assert list(csv.reader(handle)) == [expected]
