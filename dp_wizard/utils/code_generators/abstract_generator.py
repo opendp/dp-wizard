@@ -314,8 +314,16 @@ are ignored because of errors, it will bias results.
             if plan.schema_columns.get(name) == pl.Float64
         ]
         overrides = "{" + ", ".join(fields) + "}" if fields else None
+        # An initial run of blanks can make integer and Boolean columns look
+        # like strings. Full inference also accepts decimals in a replacement
+        # CSV even when the planned measure was integral.
+        infer_all = any(
+            plan.schema_columns.get(name) in (pl.Int64, pl.Boolean)
+            for name in plan.analysis_columns | plan.get_groups_with_keys()
+        )
         return (
             DefaultsTemplate("synth_context", template_root)
+            .fill_values(INFER_LENGTH=None if infer_all else 100)
             .fill_expressions(SYNTH_SCHEMA=overrides)
             .fill_blocks(
                 PRIVACY_UNIT_BLOCK=privacy_unit_block,

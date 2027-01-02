@@ -373,6 +373,38 @@ def test_synth_script_preserves_column_types(
         assert table.keys["credits"].to_list() == [1.0, 0.5, None]
 
 
+@pytest.mark.parametrize("generator", [ScriptGenerator, NotebookGenerator])
+def test_synth_after_missing_sample(tmp_path, monkeypatch, generator):
+    import matplotlib.pyplot as plt
+
+    path = tmp_path / "classes.csv"
+    path.write_text("grade,year,enrolled\n" + ",,\n" * 100 + "75,2,true\n" * 100)
+    plan = AnalysisPlan(
+        product=Product.SYNTHETIC_DATA,
+        path=str(path),
+        contributions=1,
+        contributions_entity="Student",
+        epsilon=1.0,
+        max_rows=200,
+        groups={ColumnName("year"): [1, 2], ColumnName("enrolled"): [True]},
+        analysis_columns={
+            ColumnName("grade"): [AnalysisPlanColumn(histogram.name, 0, 100, 5, 1)]
+        },
+        schema_columns=CsvInfo(path).get_schema(),
+    )
+    monkeypatch.setattr(sys, "argv", ["synthesize.py", "--csv", str(path)])
+    monkeypatch.setattr(
+        "dp_wizard.utils.code_generators.notebook_generator.config_root", tmp_path
+    )
+    namespace: dict = {"__name__": "__main__"}
+    exec(generator(plan, "").make_py(), namespace)
+    plt.close("all")
+    table = namespace["contingency_table"]
+    assert table.cuts["grade"].dtype == pl.Int64
+    assert table.keys["year"].to_list() == [1, 2, None]
+    assert table.keys["enrolled"].to_list() == [True, None]
+
+
 @pytest.mark.parametrize("plan", plans, ids=id_for_plan)
 def test_analysis_plan_yaml(plan):
     # TODO: Support round trips.
