@@ -1,7 +1,9 @@
+import ast
 import re
 import subprocess
 from pathlib import Path
 from tempfile import NamedTemporaryFile
+from types import SimpleNamespace
 
 import opendp.prelude as dp
 import polars as pl
@@ -10,6 +12,7 @@ import requests
 from dp_wizard_templates.converters import convert_from_notebook, convert_to_notebook
 
 from dp_wizard import opendp_version, package_root
+from dp_wizard.shiny.components.summaries import analysis_summary
 from dp_wizard.types import ColumnName, CsvInfo, Product, StatisticName
 from dp_wizard.utils.code_generators import (
     AnalysisPlan,
@@ -137,6 +140,89 @@ median_plan_column = AnalysisPlanColumn(
     bin_count=10,
     weight=4,
 )
+
+
+@pytest.mark.parametrize(
+    ("product", "groups", "max_rows", "expected_delta"),
+    [
+        (Product.STATISTICS, {}, 1000, 0),
+        (Product.STATISTICS, {"1A": ["expected", "values"]}, 1000, 0),
+        (Product.STATISTICS, {"1A": []}, 1000, 1e-7),
+        (Product.STATISTICS, {"1A": ["expected"], "3C": []}, 1000, 1e-7),
+        (Product.STATISTICS, {"1A": []}, 200_000_000, 5e-9),
+        (Product.SYNTHETIC_DATA, {"1A": []}, 1000, 0),
+    ],
+)
+def test_reported_delta_matches_generated_code(
+    product, groups, max_rows, expected_delta
+):
+    plan = AnalysisPlan(
+        product=product,
+        groups=groups,
+        analysis_columns={ColumnName("2B"): [histogram_plan_column]},
+        schema_columns={"1A": pl.String(), "2B": pl.Int32(), "3C": pl.String()},
+        contributions=1,
+        contributions_entity="Person",
+        path=str(abc_path),
+        epsilon=1,
+        max_rows=max_rows,
+    )
+    for generator in (NotebookGenerator, ScriptGenerator):
+        tree = ast.parse(generator(plan, "").make_py())
+        (delta_expression,) = [
+            keyword.value
+            for node in ast.walk(tree)
+            if isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Attribute)
+            and node.func.attr == "loss_of"
+            for keyword in node.keywords
+            if keyword.arg == "delta"
+        ]
+        expected_expression = (
+            f"1 / max(10000000.0, {max_rows})" if expected_delta else "0"
+        )
+        assert ast.unparse(delta_expression) == expected_expression
+
+    assert f"- Privacy Budget (Delta) = {expected_delta}" in plan.get_note()
+    state = SimpleNamespace(
+        epsilon=lambda: 1, group_column_names=lambda: list(groups), statistic_names=dict
+    )
+    assert f"Privacy Budget: 1 epsilon, {expected_delta} delta." in str(
+        analysis_summary(state, delta=plan.delta)
+    )
+
+
+@pytest.mark.parametrize("entity", ["individual", "household", "individual per period"])
+@pytest.mark.parametrize("generator", [NotebookGenerator, ScriptGenerator])
+def test_contribution_unit_in_titles(entity, generator, monkeypatch, capsys):
+    import matplotlib.pyplot as plt
+
+    plan = AnalysisPlan(
+        product=Product.STATISTICS,
+        groups={"1A": ["foo", "bar"]},
+        analysis_columns={
+            ColumnName("2B"): [histogram_plan_column],
+            ColumnName("3C"): [mean_plan_column],
+            ColumnName("4D"): [median_plan_column],
+        },
+        schema_columns=CsvInfo(Path(abc_path)).get_schema(),
+        contributions=4,
+        contributions_entity=entity,
+        path=abc_path,
+        epsilon=1,
+        max_rows=1000,
+    )
+    monkeypatch.setattr("sys.argv", ["analysis.py", "--csv", abc_path])
+    exec(generator(plan, "").make_py(), {"__name__": "__main__"})
+    if generator is NotebookGenerator:
+        titles = [plt.figure(n).axes[0].get_title() for n in plt.get_fignums()]
+        plt.close("all")
+    else:
+        titles = capsys.readouterr().out.splitlines()
+
+    expected = f"assuming 4 contributions per {entity}"
+    assumptions = [title.partition(" (grouped by")[0] for title in titles]
+    assert sum(line.endswith(expected) for line in assumptions) == 3
 
 
 def id_for_plan(plan: AnalysisPlan):

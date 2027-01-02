@@ -1,6 +1,6 @@
 print(
     f"DP means for COLUMN_NAME "
-    f"assuming {contributions} contributions per individual"
+    f"assuming {contributions} contributions per {contribution_unit}"
 )
 
 if groups:
