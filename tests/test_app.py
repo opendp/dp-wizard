@@ -26,23 +26,6 @@ demo_app = create_app_fixture(test_apps / "app_demo.py")
 qa_app = create_app_fixture(test_apps / "app_qa.py")
 
 
-def test_qa_app(page: Page, qa_app: ShinyAppProc):  # pragma: no cover
-    page.goto(qa_app.url)
-
-    page.locator("#max_rows").fill("10000")
-    page.locator("#contributions").fill("10")
-    page.get_by_role("button", name="Define Analysis").click()
-
-    page.locator(".selectize-input").nth(0).click()
-    page.get_by_text(": grade").click()
-    page.get_by_label("Lower").fill("0")
-    page.get_by_label("Upper").fill("10")
-
-    page.get_by_role("button", name="Download Results").click()
-    page.get_by_role("link", name="Notebook (.ipynb)").click()
-    expect(page.get_by_text('raise Exception("qa_mode!")')).to_be_visible()
-
-
 def test_group_bound_before_download(
     page: Page, qa_app: ShinyAppProc
 ):  # pragma: no cover
@@ -68,6 +51,29 @@ def test_group_bound_before_download(
     ).click()
     download.click()
     expect(notice).to_be_visible()
+
+    page.get_by_role("tab", name="Define Analysis").click()
+    page.locator(".selectize-input").nth(1).locator(".remove").click()
+    expect(page.locator("textarea[id$=group_keys]")).to_have_count(0)
+    download.click()
+    expect(notice).not_to_be_visible()
+
+
+def test_qa_app(page: Page, qa_app: ShinyAppProc):  # pragma: no cover
+    page.goto(qa_app.url)
+
+    page.locator("#max_rows").fill("10000")
+    page.locator("#contributions").fill("10")
+    page.get_by_role("button", name="Define Analysis").click()
+
+    page.locator(".selectize-input").nth(0).click()
+    page.get_by_text(": grade").click()
+    page.get_by_label("Lower").fill("0")
+    page.get_by_label("Upper").fill("10")
+
+    page.get_by_role("button", name="Download Results").click()
+    page.get_by_role("link", name="Notebook (.ipynb)").click()
+    expect(page.get_by_text('raise Exception("qa_mode!")')).to_be_visible()
 
 
 def test_local_app_validations(page: Page, local_app: ShinyAppProc):  # pragma: no cover

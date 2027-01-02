@@ -11,7 +11,6 @@ from dp_wizard.utils.code_generators import (
     make_privacy_loss_block,
     make_privacy_unit_block,
 )
-from dp_wizard.utils.constraints import DEFAULT_MAX_GROUPS
 from dp_wizard.utils.dp_helper import confidence
 from dp_wizard.utils.shared.bins import make_cut_points
 
@@ -125,6 +124,8 @@ are ignored because of errors, it will bias results.
         max_rows: int,
     ):
         import opendp.prelude as dp
+
+        from dp_wizard.utils.constraints import DEFAULT_MAX_GROUPS
 
         def basic_template(GROUPS, MAX_ROWS, MAX_GROUPS):
             # max_length bounds the number of rows in any one group.
