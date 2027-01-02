@@ -310,7 +310,7 @@ are ignored because of errors, it will bias results.
             if plan.schema_columns.get(name) == pl.String
         ] + [
             f"{name!r}: pl.Float64"
-            for name in plan.analysis_columns
+            for name in plan.analysis_columns | plan.get_groups_with_keys()
             if plan.schema_columns.get(name) == pl.Float64
         ]
         overrides = "{" + ", ".join(fields) + "}" if fields else None

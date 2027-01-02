@@ -338,10 +338,17 @@ def test_synth_script_preserves_column_types(
 
     csv_path = tmp_path / "categories.csv"
     csv_path.write_text(
-        "region,status,hours\n" + "101,open,1\n" * 100 + "other,closed,1.5\n" * 20
+        "region,status,hours,credits\n"
+        + "101,open,1,1\n" * 100
+        + "other,closed,1.5,0.5\n" * 20
     )
+    groups: dict[ColumnName, list[str | float]] = {
+        ColumnName("region"): ["101", "other"],
+        ColumnName("status"): ["open", "closed"],
+    }
     columns = {}
     if with_numeric:
+        groups[ColumnName("credits")] = [1.0, 0.5]
         columns[ColumnName("hours")] = [AnalysisPlanColumn(histogram.name, 0, 2, 2, 1)]
     plan = AnalysisPlan(
         product=Product.SYNTHETIC_DATA,
@@ -350,10 +357,7 @@ def test_synth_script_preserves_column_types(
         contributions_entity="Individual",
         epsilon=1.0,
         max_rows=200,
-        groups={
-            ColumnName("region"): ["101", "other"],
-            ColumnName("status"): ["open", "closed"],
-        },
+        groups=groups,
         analysis_columns=columns,
         schema_columns=CsvInfo(csv_path).get_schema(),
     )
@@ -361,10 +365,12 @@ def test_synth_script_preserves_column_types(
     namespace: dict = {"__name__": "__main__"}
     exec(ScriptGenerator(plan, plan.get_note()).make_py(), namespace)
     plt.close("all")
-    expected = "hours,region,status" if with_numeric else "region,status"
+    expected = "hours,region,status,credits" if with_numeric else "region,status"
     assert capsys.readouterr().out.splitlines()[0] == expected
     if with_numeric:
-        assert namespace["contingency_table"].cuts["hours"].dtype == pl.Float64
+        table = namespace["contingency_table"]
+        assert table.cuts["hours"].dtype == pl.Float64
+        assert table.keys["credits"].to_list() == [1.0, 0.5, None]
 
 
 @pytest.mark.parametrize("plan", plans, ids=id_for_plan)
