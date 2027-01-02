@@ -335,9 +335,8 @@ def test_local_app_downloads(
     )
 
 
-@pytest.mark.parametrize("product", ["DP Statistics", "DP Synthetic Data"])
-def test_public_categories_must_be_finite(
-    page: Page, local_app: ShinyAppProc, product: str
+def _select_grade_and_group(
+    page: Page, local_app: ShinyAppProc, product: str, group: str
 ):  # pragma: no cover
     page.goto(local_app.url)
     page.locator("#max_rows").fill("500")
@@ -354,9 +353,16 @@ def test_public_categories_must_be_finite(
     page.locator(".selectize-input").first.click()
     page.get_by_text(": grade").first.click()
     page.locator(".selectize-input").nth(1).click()
-    page.locator(".selectize-dropdown:visible").get_by_text(": year").click()
+    page.locator(".selectize-dropdown:visible").get_by_text(f": {group}").click()
     page.get_by_label("Lower").fill("0")
     page.get_by_label("Upper").fill("100")
+
+
+@pytest.mark.parametrize("product", ["DP Statistics", "DP Synthetic Data"])
+def test_public_categories_must_be_finite(
+    page: Page, local_app: ShinyAppProc, product: str
+):  # pragma: no cover
+    _select_grade_and_group(page, local_app, product, "year")
     keys = page.get_by_label("Known values for")
     download = page.get_by_role("button", name="Download Results")
     warning = page.get_by_text("Use finite numbers for the public categories in year")
@@ -370,3 +376,19 @@ def test_public_categories_must_be_finite(
         keys.press("Tab")
         expect(warning).not_to_be_visible()
         expect(download).to_be_enabled()
+
+
+@pytest.mark.parametrize("product", ["DP Statistics", "DP Synthetic Data"])
+def test_column_roles(
+    page: Page, local_app: ShinyAppProc, product: str
+):  # pragma: no cover
+    _select_grade_and_group(page, local_app, product, "grade")
+    download = page.get_by_role("button", name="Download Results")
+    warning = page.get_by_text("Remove grade from Columns or Group by")
+    synthetic = product == "DP Synthetic Data"
+    expect(warning).to_be_visible(visible=synthetic)
+    expect(download).to_be_enabled(enabled=not synthetic)
+
+    page.locator(".selectize-input").nth(1).get_by_role("link").click()
+    expect(warning).not_to_be_visible()
+    expect(download).to_be_enabled()
