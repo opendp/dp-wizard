@@ -1,7 +1,7 @@
 column_name = COLUMN_NAME
 print(
     f"DP counts for {column_name}, "
-    f"assuming {contributions} contributions per individual"
+    f"assuming {contributions} contributions per {contribution_unit}"
 )
 
 group_names = GROUP_NAMES

@@ -187,7 +187,10 @@ are ignored because of errors, it will bias results.
         for column_name in self.analysis_plan.analysis_columns.keys():
             to_return.append(self._make_query(column_name))
 
-        return "\n".join(to_return)
+        unit = self._make_python_cell(
+            f"contribution_unit = {self.analysis_plan.contributions_entity!r}"
+        )
+        return "\n".join([unit, *to_return])
 
     def _make_query(self, column_name):
         plan = self.analysis_plan.analysis_columns[column_name]

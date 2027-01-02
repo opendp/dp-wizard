@@ -192,6 +192,39 @@ def test_reported_delta_matches_generated_code(
     )
 
 
+@pytest.mark.parametrize("entity", ["individual", "household", "individual per period"])
+@pytest.mark.parametrize("generator", [NotebookGenerator, ScriptGenerator])
+def test_contribution_unit_in_titles(entity, generator, monkeypatch, capsys):
+    import matplotlib.pyplot as plt
+
+    plan = AnalysisPlan(
+        product=Product.STATISTICS,
+        groups={"1A": ["foo", "bar"]},
+        analysis_columns={
+            ColumnName("2B"): [histogram_plan_column],
+            ColumnName("3C"): [mean_plan_column],
+            ColumnName("4D"): [median_plan_column],
+        },
+        schema_columns=CsvInfo(Path(abc_path)).get_schema(),
+        contributions=4,
+        contributions_entity=entity,
+        path=abc_path,
+        epsilon=1,
+        max_rows=1000,
+    )
+    monkeypatch.setattr("sys.argv", ["analysis.py", "--csv", abc_path])
+    exec(generator(plan, "").make_py(), {"__name__": "__main__"})
+    if generator is NotebookGenerator:
+        titles = [plt.figure(n).axes[0].get_title() for n in plt.get_fignums()]
+        plt.close("all")
+    else:
+        titles = capsys.readouterr().out.splitlines()
+
+    expected = f"assuming 4 contributions per {entity}"
+    assumptions = [title.partition(" (grouped by")[0] for title in titles]
+    assert sum(line.endswith(expected) for line in assumptions) == 3
+
+
 def id_for_plan(plan: AnalysisPlan):
     return re.sub(r"\W+", "_", str(plan))  # For selection with "pytest -k substring"
 
