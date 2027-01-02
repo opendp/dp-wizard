@@ -261,6 +261,60 @@ def test_make_script(plan):
         assert result.returncode == 0
 
 
+@pytest.fixture
+def histogram_plan():
+    return AnalysisPlan(
+        product=Product.STATISTICS,
+        groups={},
+        analysis_columns={ColumnName("2B"): [histogram_plan_column]},
+        schema_columns={ColumnName("2B"): pl.Float32()},
+        contributions=1,
+        contributions_entity="Individual",
+        path=abc_path,
+        epsilon=1,
+        max_rows=100_000,
+    )
+
+
+def test_histogram_script_confidence(histogram_plan, monkeypatch, capsys):
+    script = ScriptGenerator(histogram_plan, "").make_py(reformat=True)
+    monkeypatch.setattr("sys.argv", ["analysis.py", "--csv", abc_path])
+    exec(
+        script.replace("confidence = 0.95", "confidence = 0.975"),
+        {"__name__": "__main__"},
+    )
+    assert "97.5% confidence interval" in capsys.readouterr().out
+
+
+def test_histogram_report_confidence(histogram_plan, monkeypatch, tmp_path):
+    import matplotlib.pyplot as plt
+
+    monkeypatch.setattr(
+        "dp_wizard.utils.code_generators.notebook_generator.config_root", tmp_path
+    )
+    code = NotebookGenerator(histogram_plan, "").make_py(reformat=True)
+    cells = convert_to_notebook(code, "Histogram")["cells"]
+    (summary_cell,) = [
+        "".join(cell["source"])
+        for cell in cells
+        if cell["cell_type"] == "code" and ".summarize(alpha" in "".join(cell["source"])
+    ]
+    query, report = code.split("flat_report =")
+    namespace = {}
+    try:
+        exec(query, namespace)
+        # Recompute accuracy without releasing a second histogram.
+        namespace["confidence"] = 0.99
+        exec(summary_cell, namespace)
+        accuracy = namespace["summary"]["accuracy"].item()
+        namespace["confidence"] = 0.5
+        exec("flat_report =" + report, namespace)
+        assert namespace["flat_report"]["2B: confidence"] == 0.99
+        assert namespace["flat_report"]["2B: accuracy"] == accuracy
+    finally:
+        plt.close("all")
+
+
 def test_tsv():
     path = Path(__file__).parent.parent / "fixtures/fake.tsv"
 
