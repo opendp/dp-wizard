@@ -335,8 +335,9 @@ def test_local_app_downloads(
     )
 
 
-def test_synthetic_categories_must_be_finite(
-    page: Page, local_app: ShinyAppProc
+@pytest.mark.parametrize("product", ["DP Statistics", "DP Synthetic Data"])
+def test_public_categories_must_be_finite(
+    page: Page, local_app: ShinyAppProc, product: str
 ):  # pragma: no cover
     page.goto(local_app.url)
     page.locator("#max_rows").fill("500")
@@ -348,7 +349,7 @@ def test_synthetic_categories_must_be_finite(
             "buffer": b"grade,year\n65,1.5\n91,2.5\n",
         }
     )
-    page.get_by_label("DP Synthetic Data").click()
+    page.get_by_label(product).click()
     page.get_by_role("button", name="Define Analysis").click()
     page.locator(".selectize-input").first.click()
     page.get_by_text(": grade").first.click()
@@ -360,7 +361,7 @@ def test_synthetic_categories_must_be_finite(
     download = page.get_by_role("button", name="Download Results")
     warning = page.get_by_text("Use finite numbers for the public categories in year")
     expect(download).to_be_enabled()
-    for value in ("NaN", "Inf", "-Inf"):
+    for value in ("NaN", "Inf", "-Inf", "1e500"):
         keys.fill(f"1.5\n{value}\n2.5")
         keys.press("Tab")
         expect(warning).to_be_visible()

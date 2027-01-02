@@ -191,11 +191,10 @@ def analysis_server(
 
     @reactive.calc
     def invalid_category_group():
-        if product() == Product.SYNTHETIC_DATA:
-            for name in group_column_names():
-                values = group_keys().get(name, [])
-                if any(isinstance(v, float) and not isfinite(v) for v in values):
-                    return name
+        for name in group_column_names():
+            values = group_keys().get(name, [])
+            if any(isinstance(v, float) and not isfinite(v) for v in values):
+                return name
         return None
 
     @reactive.effect
