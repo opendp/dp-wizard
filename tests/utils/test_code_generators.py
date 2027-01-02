@@ -330,9 +330,19 @@ def test_pums():
     exec(notebook_py, globals)
 
 
-def test_categorical_synth_script_preserves_inferred_string_columns(tmp_path):
+@pytest.mark.parametrize("with_numeric", [False, True])
+def test_synth_script_preserves_column_types(
+    tmp_path, with_numeric, monkeypatch, capsys
+):
+    import matplotlib.pyplot as plt
+
     csv_path = tmp_path / "categories.csv"
-    csv_path.write_text("region,status\n" + "101,open\n" * 100 + "other,closed\n" * 20)
+    csv_path.write_text(
+        "region,status,hours\n" + "101,open,1\n" * 100 + "other,closed,1.5\n" * 20
+    )
+    columns = {}
+    if with_numeric:
+        columns[ColumnName("hours")] = [AnalysisPlanColumn(histogram.name, 0, 2, 2, 1)]
     plan = AnalysisPlan(
         product=Product.SYNTHETIC_DATA,
         path=str(csv_path),
@@ -344,19 +354,17 @@ def test_categorical_synth_script_preserves_inferred_string_columns(tmp_path):
             ColumnName("region"): ["101", "other"],
             ColumnName("status"): ["open", "closed"],
         },
-        analysis_columns={},
+        analysis_columns=columns,
         schema_columns=CsvInfo(csv_path).get_schema(),
     )
-    script_path = tmp_path / "synthesize.py"
-    script_path.write_text(ScriptGenerator(plan, plan.get_note()).make_py())
-
-    result = subprocess.run(
-        [sys.executable, str(script_path), "--csv", str(csv_path)],
-        capture_output=True,
-        text=True,
-    )
-    assert result.returncode == 0, result.stderr
-    assert result.stdout.splitlines()[0] == "region,status"
+    monkeypatch.setattr(sys, "argv", ["synthesize.py", "--csv", str(csv_path)])
+    namespace: dict = {"__name__": "__main__"}
+    exec(ScriptGenerator(plan, plan.get_note()).make_py(), namespace)
+    plt.close("all")
+    expected = "hours,region,status" if with_numeric else "region,status"
+    assert capsys.readouterr().out.splitlines()[0] == expected
+    if with_numeric:
+        assert namespace["contingency_table"].cuts["hours"].dtype == pl.Float64
 
 
 @pytest.mark.parametrize("plan", plans, ids=id_for_plan)

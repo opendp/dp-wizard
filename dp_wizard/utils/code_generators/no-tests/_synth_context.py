@@ -9,7 +9,7 @@ synth_context = dp.Context.compositor(
         CSV_PATH,
         encoding="utf8-lossy",
         ignore_errors=True,
-        schema_overrides=TEXT_SCHEMA,
+        schema_overrides=SYNTH_SCHEMA,
     ),
     privacy_unit=privacy_unit,
     privacy_loss=privacy_loss,

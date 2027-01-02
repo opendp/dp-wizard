@@ -301,16 +301,22 @@ are ignored because of errors, it will bias results.
             epsilon=self.analysis_plan.epsilon,
             max_rows=self.analysis_plan.max_rows,
         )
-        # A column can look numeric in the first 100 rows but contain text later.
-        # Keep the public text domains selected for a categorical-only table.
+        # The first 100 rows can look integral even when later rows contain
+        # text or decimals. Use the planned types for these selected columns.
         plan = self.analysis_plan
-        overrides = None
-        if not plan.analysis_columns:
-            names = [k for k in plan.groups if plan.schema_columns.get(k) == pl.String]
-            overrides = f"dict.fromkeys({names!r}, pl.String)"
+        fields = [
+            f"{name!r}: pl.String"
+            for name in plan.groups
+            if plan.schema_columns.get(name) == pl.String
+        ] + [
+            f"{name!r}: pl.Float64"
+            for name in plan.analysis_columns
+            if plan.schema_columns.get(name) == pl.Float64
+        ]
+        overrides = "{" + ", ".join(fields) + "}" if fields else None
         return (
             DefaultsTemplate("synth_context", template_root)
-            .fill_expressions(TEXT_SCHEMA=overrides)
+            .fill_expressions(SYNTH_SCHEMA=overrides)
             .fill_blocks(
                 PRIVACY_UNIT_BLOCK=privacy_unit_block,
                 PRIVACY_LOSS_BLOCK=privacy_loss_block,
