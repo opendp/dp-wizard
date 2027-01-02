@@ -79,7 +79,8 @@ def test_star_mean_with_public_groups(tmp_path, monkeypatch):
 @pytest.mark.parametrize("stat", [mean, median, histogram])
 @pytest.mark.parametrize("keys", [[], ["one"]], ids=["inferred", "public"])
 def test_literal_group_headers(tmp_path, monkeypatch, capsys, stat, keys):
-    groups = ("^region$", "*")
+    # The first temporary name is already a real group in the CSV.
+    groups = ("^region$", "*", "_group_0")
     plan = make_plan(tmp_path, {"region": stat}, groups=groups)
     for name in groups:
         plan.groups[name] = keys
@@ -88,7 +89,7 @@ def test_literal_group_headers(tmp_path, monkeypatch, capsys, stat, keys):
     exec(ScriptGenerator(plan, "").make_py(), namespace)
     result = namespace["region_stats"]
     assert [name for name in result.columns if name in groups] == list(groups)
-    assert "(grouped by ^region$/*)" in capsys.readouterr().out
+    assert "(grouped by ^region$/*/_group_0)" in capsys.readouterr().out
     assert list(plan.groups) == list(groups)
 
 
