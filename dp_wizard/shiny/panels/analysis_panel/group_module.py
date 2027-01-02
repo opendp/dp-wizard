@@ -50,20 +50,22 @@ def group_server(
                 datatype = "True/False"
             case _:
                 datatype = str(pl_datatype)
+        # Restore keys on mount. Editing a different column should not reset this input.
+        with reactive.isolate():
+            saved = group_keys().get(name, [])
         return [
             ui.markdown(
                 f"""
-                If known, provide all values for `{name}`,
-                one per line. If the values are not known,
-                those which occur only a small number of times
-                will be excluded from the results,
-                because their inclusion would compromise privacy.
+                Provide public values for `{name}`, one per line.
+                Text-only synthesis requires these values.
+                For grouped statistics you can leave the list blank, in which
+                case rare values may be excluded to protect privacy.
                 """
             ),
             ui.input_text_area(
                 "group_keys",
                 only_for_screenreader(f"Known values for `{name}`, one per line"),
-                "\n".join(str(value) for value in group_keys().get(name, [])),
+                "\n".join(str(value) for value in saved),
                 rows=5,
                 update_on="blur",
                 placeholder=f"{datatype} values, one per line",

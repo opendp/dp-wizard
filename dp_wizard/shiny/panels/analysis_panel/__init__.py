@@ -2,6 +2,7 @@ from math import pow
 from pathlib import Path
 from typing import Iterable
 
+import polars as pl
 from shiny import Inputs, Outputs, Session, reactive, render, ui
 
 from dp_wizard import registry_url
@@ -191,6 +192,20 @@ def analysis_server(
 
     @reactive.effect
     def set_is_analysis_defined():
+        if text_only_synthesis():
+            names = group_column_names()
+            schema = csv_info().get_schema()
+            keys = group_keys()
+            # Without a numeric column, the entire table comes from these domains.
+            ready = bool(names) and all(
+                schema.get(name) == pl.String
+                and keys.get(name)
+                and len(set(keys[name])) == len(keys[name])
+                for name in names
+            )
+            is_analysis_defined.set(is_dataset_selected() and ready)
+            return
+
         active_columns = weights().keys()
         at_least_one_active_column = len(active_columns) > 0
         # Just like the others, the analysis_errors() dict is not cleared
@@ -263,6 +278,10 @@ def analysis_server(
             ),
         )
 
+    @reactive.calc
+    def text_only_synthesis():
+        return product() == Product.SYNTHETIC_DATA and not weights()
+
     @render.ui
     def previous_summary_ui():
         return dataset_summary(state)
@@ -273,7 +292,9 @@ def analysis_server(
             case Product.STATISTICS:
                 message = "Select numeric columns to calculate statistics on."
             case Product.SYNTHETIC_DATA:
-                message = "Select numeric columns to generate synthetic data for."
+                message = (
+                    "Select numeric columns, or use only text columns from Grouping."
+                )
         return ui.markdown(message)
 
     @render.ui
@@ -290,7 +311,10 @@ def analysis_server(
 
             case Product.SYNTHETIC_DATA:
                 message = """
-                Select additional string columns to include in the synthetic data.
+                Select the text columns to include in the synthetic data.
+                When using text columns alone, the Known values fields are required.
+                List every possible value once, using only public information.
+                Commas separate values.
                 """
         return ui.markdown(message)
 
@@ -322,8 +346,8 @@ def analysis_server(
         return tutorial_box(
             is_tutorial_mode(),
             """
-            DP Wizard only supports the analysis of numeric data,
-            but string values can be used for grouping.
+            You can group numeric statistics by text columns.
+            Synthetic data can also use text columns alone.
             """,
             is_demo_csv,
             """
@@ -517,6 +541,12 @@ def analysis_server(
 
         if is_enabled:
             return button
+        if text_only_synthesis():
+            return [
+                button,
+                "Select a numeric column or choose text columns and enter "
+                "each publicly known value once per column.",
+            ]
         return [
             button,
             "Select one or more columns before proceeding.",

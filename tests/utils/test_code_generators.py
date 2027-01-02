@@ -1,5 +1,6 @@
 import re
 import subprocess
+import sys
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
@@ -327,6 +328,35 @@ def test_pums():
     print(number_lines(notebook_py))
     globals = {}
     exec(notebook_py, globals)
+
+
+def test_categorical_synth_script_preserves_inferred_string_columns(tmp_path):
+    csv_path = tmp_path / "categories.csv"
+    csv_path.write_text("region,status\n" + "101,open\n" * 100 + "other,closed\n" * 20)
+    plan = AnalysisPlan(
+        product=Product.SYNTHETIC_DATA,
+        path=str(csv_path),
+        contributions=1,
+        contributions_entity="Individual",
+        epsilon=1.0,
+        max_rows=200,
+        groups={
+            ColumnName("region"): ["101", "other"],
+            ColumnName("status"): ["open", "closed"],
+        },
+        analysis_columns={},
+        schema_columns=CsvInfo(csv_path).get_schema(),
+    )
+    script_path = tmp_path / "synthesize.py"
+    script_path.write_text(ScriptGenerator(plan, plan.get_note()).make_py())
+
+    result = subprocess.run(
+        [sys.executable, str(script_path), "--csv", str(csv_path)],
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.splitlines()[0] == "region,status"
 
 
 @pytest.mark.parametrize("plan", plans, ids=id_for_plan)

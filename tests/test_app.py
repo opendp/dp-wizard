@@ -183,6 +183,49 @@ def browser_context_args(browser_context_args):
     }
 
 
+def test_categorical_synthetic_download(page: Page, local_app: ShinyAppProc, tmp_path):
+    data_path = tmp_path / "categories.csv"
+    data_path.write_text("region,status\n" + "101,open\n" * 100 + "other,closed\n")
+    page.goto(local_app.url)
+    page.get_by_label("Choose Public Data").set_input_files(data_path)
+    page.locator("#max_rows").fill("200")
+    page.locator("#contributions").fill("1")
+    page.locator("#contributions").press("Tab")
+    page.get_by_label("DP Synthetic Data", exact=True).check()
+    page.get_by_role("button", name="Define Analysis").click()
+
+    results = page.get_by_role("button", name="Download Results")
+    expect(results).to_be_disabled()
+
+    def select_group(column):
+        page.locator(".selectize-input").nth(1).click()
+        page.locator(".selectize-dropdown-content:visible").get_by_text(
+            f": {column}"
+        ).click()
+
+    select_group("region")
+    region = page.get_by_label("Known values for `region`, one per line")
+    region.fill("101\nother")
+    region.press("Tab")
+    select_group("status")
+    status = page.get_by_label("Known values for `status`, one per line")
+    expect(results).to_be_disabled()
+    status.fill("open\nclosed")
+    status.press("Tab")
+    expect(results).to_be_enabled()
+    status.fill("open\nopen")
+    status.press("Tab")
+    expect(results).to_be_disabled()
+    status.fill("open\nclosed")
+    status.press("Tab")
+    expect(results).to_be_enabled()
+    results.click()
+
+    with page.expect_download() as download:
+        page.locator("#download_script_button").click()
+    assert download.value.suggested_filename == "dp_synthetic_data_for_region_status.py"
+
+
 @pytest.mark.parametrize(
     "download_option",
     _download_options.values(),

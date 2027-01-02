@@ -2,6 +2,8 @@ from abc import ABC, abstractmethod
 from math import gcd
 from typing import Iterable
 
+import polars as pl
+
 from dp_wizard import get_template_root, opendp_version, package_root
 from dp_wizard.types import ColumnIdentifier, Product
 from dp_wizard.utils.code_generators import (
@@ -299,9 +301,20 @@ are ignored because of errors, it will bias results.
             epsilon=self.analysis_plan.epsilon,
             max_rows=self.analysis_plan.max_rows,
         )
-        return DefaultsTemplate("synth_context", template_root).fill_blocks(
-            PRIVACY_UNIT_BLOCK=privacy_unit_block,
-            PRIVACY_LOSS_BLOCK=privacy_loss_block,
+        # A column can look numeric in the first 100 rows but contain text later.
+        # Keep the public text domains selected for a categorical-only table.
+        plan = self.analysis_plan
+        overrides = None
+        if not plan.analysis_columns:
+            names = [k for k in plan.groups if plan.schema_columns.get(k) == pl.String]
+            overrides = f"dict.fromkeys({names!r}, pl.String)"
+        return (
+            DefaultsTemplate("synth_context", template_root)
+            .fill_expressions(TEXT_SCHEMA=overrides)
+            .fill_blocks(
+                PRIVACY_UNIT_BLOCK=privacy_unit_block,
+                PRIVACY_LOSS_BLOCK=privacy_loss_block,
+            )
         )
 
     def _make_synth_query(self):
