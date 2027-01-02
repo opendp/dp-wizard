@@ -306,7 +306,9 @@ def make_mean_or_median_query(analysis_plan: AnalysisPlan, expr_name: str) -> st
         .fill_expressions(COUNT=count, EXPR=expr_name)
         .fill_attributes(
             WITH_KEYS=(
-                DefaultsTemplate("with_keys(pl.LazyFrame(GROUPING_KEYS))")
+                DefaultsTemplate(
+                    "with_keys(pl.LazyFrame(GROUPING_KEYS).unique(maintain_order=True))"
+                )
                 .fill_values(GROUPING_KEYS=group_keys)
                 .finish()
                 if (group_keys := analysis_plan.get_groups_with_keys())

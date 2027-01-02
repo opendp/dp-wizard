@@ -258,6 +258,43 @@ def test_grouped_count_preserves_csv_headers(
     assert columns[-2] not in [*groups, value]
 
 
+@pytest.mark.parametrize(
+    "statistic", [mean_plan_column, median_plan_column], ids=["mean", "median"]
+)
+def test_grouped_statistics_emit_each_public_group_once(
+    tmp_path, monkeypatch, statistic
+):
+    import sys
+
+    data = pl.DataFrame({"year": ["first"], "site": ["east"], "score": [10.0]})
+    path = tmp_path / "data.csv"
+    data.write_csv(path)
+    plan = AnalysisPlan(
+        product=Product.STATISTICS,
+        path=str(path),
+        groups={
+            "year": ["first", "first", "senior", "senior", "senior"],
+            "site": ["east", "west", "east", "west", "east"],
+        },
+        analysis_columns={"score": [statistic]},
+        schema_columns=data.schema,
+        contributions=1,
+        contributions_entity="person",
+        epsilon=1,
+        max_rows=100,
+    )
+    monkeypatch.setattr(sys, "argv", ["analysis.py", "--csv", str(path)])
+    namespace = {"__name__": "__main__"}
+    exec(ScriptGenerator(plan, "").make_py(), namespace)
+    groups = namespace["score_stats"].select("year", "site")
+    assert sorted(groups.rows()) == [
+        ("first", "east"),
+        ("first", "west"),
+        ("senior", "east"),
+        ("senior", "west"),
+    ]
+
+
 # The matrix is very redundant! A subsample is sufficient,
 # but make sure it's relatively prime so we have coverage.
 mod = 7
