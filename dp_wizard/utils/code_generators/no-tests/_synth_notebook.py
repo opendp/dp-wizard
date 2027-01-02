@@ -52,17 +52,17 @@ SYNTH_CONTEXT_BLOCK
 #
 # First, we'll release a contingency table, a data structure which can give us
 # DP counts for different combinations of column values.
+#
+# Check `keys` before running the query. An empty list for a column means
+# every value in that synthetic column will be null, even at higher epsilon.
+# Use only categories known independently of the private data.
 
 SYNTH_QUERY_BLOCK
 
-# If there are lots of null values, it may mean that the OpenDP library was not able to
-# collect enough information to describe your dataset within the privacy budget.
-# You might try:
-# - Increasing your privacy budget
-# - Selecting fewer columns
-# - Selecting fewer cutpoints
-# - Filling in the "keys" kwarg
-# - Preprocessing to combine keys which occur a small number of times
+# If the category lists are complete and you still see many nulls, the
+# privacy budget may be too small for the number of combinations. Try
+# selecting fewer columns or fewer cutpoints. Account for any additional
+# privacy loss before making another release.
 
 # + [markdown] tags=["tutorial"]
 # If we try to run more queries at this point, it will error. Once the privacy budget

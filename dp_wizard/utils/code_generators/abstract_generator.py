@@ -379,7 +379,11 @@ are ignored because of errors, it will bias results.
             )
             for (k, v) in self.analysis_plan.analysis_columns.items()
         }
-        keys = self.analysis_plan.groups
+        # Each synthetic column has its own list of public categories.
+        keys = {
+            name: list(dict.fromkeys(values))
+            for name, values in self.analysis_plan.groups.items()
+        }
         return (
             DefaultsTemplate(template)
             .fill_values(

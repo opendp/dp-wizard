@@ -165,6 +165,17 @@ def test_local_app_validations(page: Page, local_app: ShinyAppProc):  # pragma: 
     expect(page.get_by_role("textbox", name="Upper Bound")).to_have_value("20")
     expect(page.locator(".shiny-output-error")).not_to_be_attached()
 
+    # Switching products updates the guidance without clearing public group keys.
+    keys = page.get_by_label("Known values for")
+    hint = page.get_by_text("column null, even if you increase epsilon")
+    expect(hint).not_to_be_visible()
+    keys.fill("1\n2")
+    page.get_by_role("tab", name="Select Dataset").click()
+    page.get_by_label("DP Synthetic Data").click()
+    define_analysis_button.click()
+    expect(hint).to_be_visible()
+    expect(keys).to_have_value("1\n2")
+
     # A separate test spends less time on parameter validation
     # and instead exercises all downloads.
     # Splitting the end-to-end tests minimizes the total time
@@ -322,3 +333,62 @@ def test_local_app_downloads(
     expect(page.get_by_text(dataset_release_warning)).to_be_visible(
         visible=warning_expected
     )
+
+
+def _select_grade_and_group(
+    page: Page, local_app: ShinyAppProc, product: str, group: str
+):  # pragma: no cover
+    page.goto(local_app.url)
+    page.locator("#max_rows").fill("500")
+    page.locator("#contributions").fill("1")
+    page.get_by_label("Choose Public Data").set_input_files(
+        {
+            "name": "grades.csv",
+            "mimeType": "text/csv",
+            "buffer": b"grade,year\n65,1.5\n91,2.5\n",
+        }
+    )
+    page.get_by_label(product).click()
+    page.get_by_role("button", name="Define Analysis").click()
+    page.locator(".selectize-input").first.click()
+    page.get_by_text(": grade").first.click()
+    page.locator(".selectize-input").nth(1).click()
+    page.locator(".selectize-dropdown:visible").get_by_text(f": {group}").click()
+    page.get_by_label("Lower").fill("0")
+    page.get_by_label("Upper").fill("100")
+
+
+@pytest.mark.parametrize("product", ["DP Statistics", "DP Synthetic Data"])
+def test_public_categories_must_be_finite(
+    page: Page, local_app: ShinyAppProc, product: str
+):  # pragma: no cover
+    _select_grade_and_group(page, local_app, product, "year")
+    keys = page.get_by_label("Known values for")
+    download = page.get_by_role("button", name="Download Results")
+    warning = page.get_by_text("Use finite numbers for the public categories in year")
+    expect(download).to_be_enabled()
+    for value in ("NaN", "Inf", "-Inf", "1e500"):
+        keys.fill(f"1.5\n{value}\n2.5")
+        keys.press("Tab")
+        expect(warning).to_be_visible()
+        expect(download).to_be_disabled()
+        keys.fill("1.5\n2.5")
+        keys.press("Tab")
+        expect(warning).not_to_be_visible()
+        expect(download).to_be_enabled()
+
+
+@pytest.mark.parametrize("product", ["DP Statistics", "DP Synthetic Data"])
+def test_column_roles(
+    page: Page, local_app: ShinyAppProc, product: str
+):  # pragma: no cover
+    _select_grade_and_group(page, local_app, product, "grade")
+    download = page.get_by_role("button", name="Download Results")
+    warning = page.get_by_text("Remove grade from Columns or Group by")
+    synthetic = product == "DP Synthetic Data"
+    expect(warning).to_be_visible(visible=synthetic)
+    expect(download).to_be_enabled(enabled=not synthetic)
+
+    page.locator(".selectize-input").nth(1).get_by_role("link").click()
+    expect(warning).not_to_be_visible()
+    expect(download).to_be_enabled()
