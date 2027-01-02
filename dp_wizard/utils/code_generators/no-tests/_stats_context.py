@@ -9,6 +9,7 @@ stats_context = dp.Context.compositor(
         CSV_PATH,
         encoding="utf8-lossy",
         ignore_errors=True,
+        infer_schema_length=None,
         schema_overrides=GROUP_SCHEMA,
     ).with_columns(EXTRA_COLUMNS),
     privacy_unit=privacy_unit,
